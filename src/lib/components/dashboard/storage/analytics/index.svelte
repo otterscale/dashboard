@@ -98,29 +98,31 @@
 	const workspaceOf = (namespace: string) => namespaceToWorkspace[namespace] ?? namespace;
 
 	// One list per view, fetched when that view shows. Pools' Now also lists the PVCs in a pool.
+	// History reads each list at the end of its window, as the cards below it read their lines.
+	const at = () => (history ? end : undefined);
 	const pools = new Loader<{ pools: PoolItem[]; deviceClass?: string }>(
 		async () => {
-			const r = await fetchInstant(client, POOL_DATA);
+			const r = await fetchInstant(client, POOL_DATA, at());
 			return r && { pools: buildPools(r), deviceClass: soleDeviceClass(r.osdClasses) };
 		},
 		(d) => d.pools.length === 0
 	);
 	const osds = new Loader<{ osds: OsdItem[]; cluster: OsdCluster }>(
 		async () => {
-			const r = await fetchInstant(client, OSD_DATA);
+			const r = await fetchInstant(client, OSD_DATA, at());
 			return r && buildOsds(r);
 		},
 		(d) => d.osds.length === 0
 	);
 	const pvcs = new Loader<PvcItem[]>(
 		async () => {
-			const r = await fetchInstant(client, PVC_DATA);
+			const r = await fetchInstant(client, PVC_DATA, at());
 			return r && buildPvcs(r);
 		},
 		(d) => d.length === 0
 	);
 	$effect(() => {
-		void tick;
+		void [tick, history, end.getTime()];
 		const view = dim;
 		const withPvcs = view === 'pvc' || (view === 'pool' && !history);
 		untrack(() => {
@@ -227,12 +229,14 @@
 		})
 	);
 
+	const scoped = (subtitle: string) =>
+		history ? `${m.storage_an_at_end()} ${subtitle}` : subtitle;
 	const view = $derived.by(() => {
 		if (dim === 'pool') {
 			return {
 				rows: poolRows,
 				state: pools.state,
-				subtitle: m.storage_an_sub_pool(),
+				subtitle: scoped(m.storage_an_sub_pool()),
 				headers: [
 					{ text: m.storage_col_stored() },
 					{ text: m.storage_col_used() },
@@ -245,13 +249,14 @@
 			return {
 				rows: osdRows,
 				state: osds.state,
-				subtitle:
+				subtitle: scoped(
 					osdCluster.nearfull !== undefined && osdCluster.full !== undefined
 						? m.storage_an_sub_osd({
 								nearfull: fmtPct(osdCluster.nearfull * 100),
 								full: fmtPct(osdCluster.full * 100)
 							})
-						: m.storage_an_sub_osd_plain(),
+						: m.storage_an_sub_osd_plain()
+				),
 				headers: [
 					{ text: m.storage_col_used() },
 					{ text: m.storage_an_col_read_p95() },
@@ -263,7 +268,7 @@
 		return {
 			rows: pvcRows,
 			state: pvcs.state,
-			subtitle: m.storage_an_sub_pvc(),
+			subtitle: scoped(m.storage_an_sub_pvc()),
 			headers: [
 				{ text: m.storage_col_used() },
 				{ text: m.storage_col_growth() },

@@ -22,6 +22,7 @@ import {
 	requestedUnused,
 	restartBars,
 	restartBucket,
+	restartsOf,
 	restartSources,
 	sortPods,
 	storageSummary,
@@ -566,5 +567,26 @@ describe('podGpu', () => {
 			used: undefined,
 			util: undefined
 		});
+	});
+});
+
+describe('restartsOf', () => {
+	const restarts = new Map([
+		['web-6f9c-a', 2.2],
+		['web-5d1e-gone', 3.8],
+		['db-0', 1]
+	]);
+	const owner = new Map([
+		['web-6f9c-a', 'model/web'],
+		['web-5d1e-gone', 'model/web'],
+		['db-0', 'model/db']
+	]);
+
+	it('counts pods deleted before the end, rounding each pod', () => {
+		expect(restartsOf('model/web', restarts, owner)).toBe(6);
+	});
+
+	it('gives the whole workspace every pod', () => {
+		expect(restartsOf(WORKSPACE_ID, restarts, owner)).toBe(7);
 	});
 });

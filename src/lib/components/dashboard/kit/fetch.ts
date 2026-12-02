@@ -5,6 +5,11 @@ export type Sample = { labels: Record<string, string>; value: number };
 /** One range series with its labels; `t` is a Unix time in milliseconds. */
 export type Series = { labels: Record<string, string>; points: { t: number; v: number }[] };
 
+/** A range series as a sparkline draws it: its values and when each was taken. */
+export function seriesTrend(series: Series): { values: number[]; times: number[] } {
+	return { values: series.points.map((p) => p.v), times: series.points.map((p) => p.t) };
+}
+
 const TAG = '__series__';
 
 // Each named query is tagged with its name and joined with `or`, so a card asks Prometheus once

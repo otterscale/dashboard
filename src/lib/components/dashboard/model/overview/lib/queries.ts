@@ -6,7 +6,7 @@ import { modelKey, modelKeyFromLabels, type ModelRow } from './models';
 /** One row per model: the same identity the Analytics model picker uses, within a namespace. */
 const BY = 'namespace, llm_inference_service, model_name';
 
-/** p95 latency, requests and tokens look at the last five minutes, as the old panels did. */
+/** The Requests and KV charts draw a five-minute rate per point. */
 const RATE = '5m';
 
 export type InstantField =
@@ -35,16 +35,16 @@ export const COMBINE: Record<InstantField, 'sum' | 'max'> = {
 	pods: 'sum'
 };
 
-function rateBy(metric: string, namespace: string): string {
-	return `sum by (${BY}) (rate(${vllmMetricWithSelector(metric, namespace, undefined)}[${RATE}]))`;
+function rateBy(metric: string, namespace: string, window = RATE): string {
+	return `sum by (${BY}) (rate(${vllmMetricWithSelector(metric, namespace, undefined)}[${window}]))`;
 }
 
-function p95By(metric: string, namespace: string): string {
+function p95By(metric: string, namespace: string, window: string): string {
 	const inner = vllmMetricWithSelector(metric, namespace, undefined);
-	return `histogram_quantile(0.95, sum by (le, ${BY}) (rate(${inner}[${RATE}])))`;
+	return `histogram_quantile(0.95, sum by (le, ${BY}) (rate(${inner}[${window}])))`;
 }
 
-/** Requests per second by model (also the Requests chart and the 1 h sparklines). */
+/** Requests per second by model, five-minute rate (the Requests chart and the sparklines). */
 export function rpsQuery(namespace: string): string {
 	return rateBy('vllm:request_success_total', namespace);
 }
@@ -54,16 +54,19 @@ export function kvQuery(namespace: string): string {
 	return `max by (${BY}) (${vllmMetricWithSelector('vllm:kv_cache_usage_perc', namespace, undefined)}) * 100`;
 }
 
-/** Every number in the table and the strip, read at the end of the window. */
+/**
+ * Every number in the table and the strip, read at the end of the window. Traffic (rates and
+ * p95 latency) covers the whole window, `range`; KV cache, waiting and pods are the level at its end.
+ */
 export function instantQueries(namespace: string, range: string): Record<InstantField, string> {
 	const sel = (metric: string) => vllmMetricWithSelector(metric, namespace, undefined);
 	return {
-		rps: rpsQuery(namespace),
-		gen: rateBy('vllm:generation_tokens_total', namespace),
-		prompt: rateBy('vllm:prompt_tokens_total', namespace),
-		ttft: p95By('vllm:time_to_first_token_seconds_bucket', namespace),
-		tpot: p95By('vllm:request_time_per_output_token_seconds_bucket', namespace),
-		e2e: p95By('vllm:e2e_request_latency_seconds_bucket', namespace),
+		rps: rateBy('vllm:request_success_total', namespace, range),
+		gen: rateBy('vllm:generation_tokens_total', namespace, range),
+		prompt: rateBy('vllm:prompt_tokens_total', namespace, range),
+		ttft: p95By('vllm:time_to_first_token_seconds_bucket', namespace, range),
+		tpot: p95By('vllm:request_time_per_output_token_seconds_bucket', namespace, range),
+		e2e: p95By('vllm:e2e_request_latency_seconds_bucket', namespace, range),
 		kv: kvQuery(namespace),
 		waiting: `sum by (${BY}) (${sel('vllm:num_requests_waiting')})`,
 		windowRequests: `sum by (${BY}) (increase(${sel('vllm:request_success_total')}[${range}]))`,
@@ -73,12 +76,25 @@ export function instantQueries(namespace: string, range: string): Record<Instant
 
 /** Desired replicas of the models' primary Deployments, from kube-state-metrics. */
 export function desiredQuery(namespace: string, deployments: string[]): string | undefined {
+	return deploymentQuery('kube_deployment_spec_replicas', namespace, deployments);
+}
+
+/** Ready replicas of the same Deployments, for a window that ends in the past. */
+export function readyQuery(namespace: string, deployments: string[]): string | undefined {
+	return deploymentQuery('kube_deployment_status_replicas_ready', namespace, deployments);
+}
+
+function deploymentQuery(
+	metric: string,
+	namespace: string,
+	deployments: string[]
+): string | undefined {
 	const names = [...new Set(deployments.filter(Boolean))];
 	if (names.length === 0) return undefined;
 	const re = names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
 	const parts = [`deployment=~"${escapePromqlStringLiteral(re)}"`];
 	if (namespace) parts.unshift(`namespace="${escapePromqlStringLiteral(namespace)}"`);
-	return `max by (namespace, deployment) (kube_deployment_spec_replicas{${parts.join(',')}})`;
+	return `max by (namespace, deployment) (${metric}{${parts.join(',')}})`;
 }
 
 export type { Sample };
@@ -98,7 +114,7 @@ export function byModel(samples: Sample[], combine: 'sum' | 'max'): Map<string, 
 	return out;
 }
 
-/** Desired replicas by `namespace/deployment`, from the kube-state-metrics answer. */
+/** Replicas by `namespace/deployment`, from a kube-state-metrics answer. */
 export function desiredByDeployment(samples: Sample[]): Map<string, number> {
 	const out = new Map<string, number>();
 	for (const { labels, value } of samples) {
@@ -142,14 +158,16 @@ export function managedModelFromObject(object: unknown): ManagedModel | undefine
 
 /**
  * Join the listed models with the engine's numbers. Managed models come from the API, ready from
- * their status and desired from kube-state-metrics (spec.replicas when that is missing). A
+ * their status (or, for a window that ends in the past, from kube-state-metrics at its end) and
+ * desired from kube-state-metrics (spec.replicas when that is missing). A
  * standalone vLLM has no object, so it appears while the engine reports and counts its pods as
  * both ready and desired.
  */
 export function buildRows(
 	managed: ManagedModel[] | undefined,
 	metrics: Partial<Record<InstantField, Map<string, number>>>,
-	desired: Map<string, number>
+	desired: Map<string, number>,
+	readyAtEnd?: Map<string, number>
 ): ModelRow[] {
 	const rows = new Map<string, ModelRow>();
 	for (const m of managed ?? []) {
@@ -158,7 +176,10 @@ export function buildRows(
 			key,
 			name: m.name,
 			namespace: m.namespace,
-			ready: m.readyReplicas ?? 0,
+			ready:
+				(m.deployment ? readyAtEnd?.get(`${m.namespace}/${m.deployment}`) : undefined) ??
+				m.readyReplicas ??
+				0,
 			// KServe's own default is one replica, for when neither source has a number.
 			desired:
 				(m.deployment ? desired.get(`${m.namespace}/${m.deployment}`) : undefined) ??

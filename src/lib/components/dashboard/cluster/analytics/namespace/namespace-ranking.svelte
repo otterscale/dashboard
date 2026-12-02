@@ -7,6 +7,7 @@
 		fetchInstant,
 		fetchRange,
 		rangeLiteral,
+		seriesTrend,
 		stepFor
 	} from '$lib/components/dashboard/kit/fetch';
 	import { fmt, fmtCores, fmtGiB, fmtPct, GIB } from '$lib/components/dashboard/kit/format';
@@ -15,6 +16,7 @@
 		type RankMetric,
 		type RankRow
 	} from '$lib/components/dashboard/kit/ranking-card.svelte';
+	import type { Trend } from '$lib/components/dashboard/kit/sparkline.svelte';
 	import { m } from '$lib/messages';
 
 	import {
@@ -95,7 +97,7 @@
 		(list) => list.length === 0
 	);
 
-	const trends = new Loader<Map<string, number[]>>(async () => {
+	const trends = new Loader<Map<string, Trend>>(async () => {
 		const r = await fetchRange(
 			client,
 			{ trend: namespaceTrendQuery(metric) },
@@ -104,7 +106,7 @@
 			stepFor(start, end, 40)
 		);
 		if (!r) return null;
-		return new Map(r.trend.map((s) => [s.labels.namespace, s.points.map((p) => p.v)]));
+		return new Map(r.trend.map((s) => [s.labels.namespace, seriesTrend(s)]));
 	});
 
 	// After each answer, tell the page the order so it can preselect the first namespace. A first
@@ -187,6 +189,17 @@
 			.sort((a, b) => b.sortKey - a.sortKey || a.id.localeCompare(b.id));
 	});
 
+	// A trend point in its query's unit: cores, bytes, percent of a card, or restarts per 5 minutes.
+	const trendFormat = $derived(
+		metric === 'cpu'
+			? (v: number) => `${fmtCores(v)} ${m.analytics_unit_cores()}`
+			: metric === 'memory'
+				? (v: number) => `${fmtGiB(v)} ${m.analytics_unit_gib()}`
+				: metric === 'gpu'
+					? (v: number) => fmtPct(v, 1)
+					: (v: number) => fmt(v)
+	);
+
 	const headers = $derived(
 		metric === 'gpu'
 			? [{ text: m.analytics_util() }, { text: m.analytics_gpus() }]
@@ -219,7 +232,9 @@
 <RankingCard
 	title={m.analytics_namespace_ranking()}
 	subtitle={history
-		? m.analytics_ranking_history_hint({ window: windowLabel })
+		? metric === 'restarts'
+			? m.analytics_ranking_history_total_hint({ window: windowLabel })
+			: m.analytics_ranking_history_hint({ window: windowLabel })
 		: m.analytics_ranking_now_hint()}
 	bind:metric
 	{axisLabel}
@@ -231,5 +246,6 @@
 	{onSelect}
 	{history}
 	trendMax={metric === 'gpu' ? 100 : undefined}
+	{trendFormat}
 	limit={8}
 />

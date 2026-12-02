@@ -64,18 +64,21 @@ export type ModelRow = {
 	/** Busiest pod's KV cache, in percent. */
 	kv?: number;
 	waiting?: number;
-	/** Requests finished in the selected window; 0 or undefined means no traffic. */
+	/**
+	 * Requests finished in the selected window; 0 or undefined means no traffic. Not a status:
+	 * Analytics uses it to rank and to skip the live cards.
+	 */
 	windowRequests?: number;
 };
 
-export type ModelState = 'starting' | 'queueing' | 'idle' | 'serving';
+export type ModelState = 'starting' | 'queueing' | 'serving';
 
 export type ModelStatus = { state: ModelState; tone: Tone };
 
 /**
  * The first rule that matches, top to bottom (SPEC 3.2):
- * Starting (no replica ready yet), Queueing (KV ≥ 90 % or anything waiting),
- * No traffic (no request in the window), Serving.
+ * Starting (no replica ready yet), Queueing (KV ≥ 90 % or anything waiting), Serving.
+ * A ready model with no request in the window is still Serving.
  */
 export function modelStatus(row: ModelRow): ModelStatus {
 	const ready = row.ready ?? 0;
@@ -86,7 +89,6 @@ export function modelStatus(row: ModelRow): ModelStatus {
 	if (kvHigh || (row.waiting ?? 0) > 0) {
 		return { state: 'queueing', tone: kvHigh ? 'bad' : 'warn' };
 	}
-	if (!((row.windowRequests ?? 0) > 0)) return { state: 'idle', tone: 'muted' };
 	return { state: 'serving', tone: 'ok' };
 }
 
@@ -222,6 +224,14 @@ export function fmtRate(v: number | undefined): string {
 	if (!finite(v)) return DASH;
 	if (v >= 1000) return `${(v / 1000).toFixed(v >= 10_000 ? 0 : 1)}K`;
 	return v.toFixed(v < 10 ? 1 : 0);
+}
+
+/** A sparkline point's rate: small ones keep two decimals, so a bump does not read as `0.0`. */
+export function fmtSparkRate(v: number): string {
+	if (!finite(v)) return DASH;
+	if (v === 0) return '0 req/s';
+	if (v < 0.01) return '<0.01 req/s';
+	return `${v < 1 ? v.toFixed(2) : fmtRate(v)} req/s`;
 }
 
 export function fmtPercent(v: number | undefined): string {

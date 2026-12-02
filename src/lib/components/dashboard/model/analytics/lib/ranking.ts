@@ -29,10 +29,15 @@ export type RankedModel = ModelRow & {
 	ttftP99?: number;
 };
 
-/** A row that has no number to rank by: still starting, or no request in the window. */
+/**
+ * A row that has no number to rank by: still starting, or serving with no request in the window.
+ * Queueing wins over no traffic, since something is waiting.
+ */
 export function quietState(row: ModelRow): 'starting' | 'idle' | undefined {
 	const { state } = modelStatus(row);
-	return state === 'starting' || state === 'idle' ? state : undefined;
+	if (state === 'starting') return 'starting';
+	if (state === 'serving' && !((row.windowRequests ?? 0) > 0)) return 'idle';
+	return undefined;
 }
 
 /** The number a tab ranks by. */
