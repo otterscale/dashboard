@@ -24,7 +24,8 @@ import {
 //
 //   control-plane VIP   address: `externalAddress` (else kube-vip's `vip_address`);
 //                       holder: the `plndr-cp-lock` Lease
-//   Inference ingress   address: host of `inferenceURL`; Gateway kserve/external
+//   Inference ingress   address: host of `inferenceURL`; Gateway kserve/external. An IP must be
+//                       one of its addresses, a domain one of its listeners' hostnames.
 //   HCI ingress         gateway-system/external, which otterscale-info does not name yet
 //   either ingress      Envoy Gateway creates a LoadBalancer Service per Gateway; Cilium's L2
 //                       announcement Lease for that Service names the node answering ARP.
@@ -68,6 +69,21 @@ function hostOf(url: string | undefined): string | undefined {
 	} catch {
 		return undefined;
 	}
+}
+
+/** A `hostOf` result: WHATWG URLs write IPv4 dotted-decimal and IPv6 in brackets. */
+function isIP(host: string): boolean {
+	return /^[\d.]+$/.test(host) || host.startsWith('[');
+}
+
+/**
+ * Gateway API listener hostname rule: none matches every host, `*.example.com` matches any
+ * subdomain (`a.example.com`, `a.b.example.com`) but not `example.com` itself.
+ */
+function hostnameMatches(listenerHostname: string | undefined, host: string): boolean {
+	if (!listenerHostname) return true;
+	if (listenerHostname.startsWith('*.')) return host.endsWith(listenerHostname.slice(1));
+	return host === listenerHostname;
 }
 
 export type EntryPointInputs = {
@@ -137,8 +153,14 @@ export function buildEntryPoints(inputs: EntryPointInputs): EntryPoint[] {
 		const addresses = list(gateway, 'status', 'addresses')
 			.map((a) => text(a, 'value'))
 			.filter((a): a is string => !!a);
-		// The published address must be the Gateway's, or the row would show one IP and judge another.
-		if (address && addresses.length > 0 && !addresses.includes(address)) {
+		// The published address must be the Gateway's, or the row would show one address and judge
+		// another.
+		const listeners = list(gateway, 'spec', 'listeners');
+		const serves = (host: string) =>
+			isIP(host)
+				? addresses.length === 0 || addresses.includes(host)
+				: listeners.some((l) => hostnameMatches(text(l, 'hostname'), host));
+		if (address && !serves(address)) {
 			return { id, address, gateway: gatewayKey(gateway), state: 'no-gateway' };
 		}
 		const namespace = text(gateway, 'metadata', 'namespace');
