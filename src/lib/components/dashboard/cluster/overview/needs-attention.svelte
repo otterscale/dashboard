@@ -30,7 +30,7 @@
 		namespace?: string
 	): string {
 		const query = new URLSearchParams(namespace ? { ...kind, namespace } : kind);
-		return `${resolve('/(auth)/[cluster]/[workspace]/[name]', {
+		return `${resolve('/(auth)/[cluster]/[workspace]/resources/[name]', {
 			cluster: page.params.cluster ?? '',
 			workspace: page.params.workspace ?? '',
 			name

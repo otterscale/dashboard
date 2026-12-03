@@ -15,7 +15,9 @@ export function buildResourceDetailUrl(
 	if (apiResource.namespaced) {
 		query += `&namespace=${namespace}`;
 	}
-	return resolve(`/(auth)/${page.params.cluster}/${page.params.workspace}/${name}${query}`);
+	return resolve(
+		`/(auth)/${page.params.cluster}/${page.params.workspace}/resources/${name}${query}`
+	);
 }
 
 export type Condition = { type?: string; status?: string; reason?: string };
