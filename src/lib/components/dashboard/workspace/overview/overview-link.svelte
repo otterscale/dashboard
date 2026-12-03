@@ -40,7 +40,11 @@
 		const cluster = page.params.cluster ?? '';
 		const workspace = page.params.workspace ?? '';
 		const path = link.name
-			? resolve('/(auth)/[cluster]/[workspace]/[name]', { cluster, workspace, name: link.name })
+			? resolve('/(auth)/[cluster]/[workspace]/resources/[name]', {
+					cluster,
+					workspace,
+					name: link.name
+				})
 			: resolve('/(auth)/[cluster]/[workspace]', { cluster, workspace });
 		return `${path}?${link.search}`;
 	}
