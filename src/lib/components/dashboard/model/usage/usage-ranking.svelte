@@ -10,7 +10,8 @@
 	import { SOFT_FILL } from './hourly-chart.svelte';
 	import type { DisplayRow } from './lib/display';
 	import { viewLabel } from './lib/display';
-	import { fmtGrouped, fmtTokensOrDash } from './lib/format';
+	import { fmtGrouped, fmtTokens, fmtTokensOrDash } from './lib/format';
+	import type { Bucket } from './lib/queries';
 	import { failedIsHigh, type SortKey, tokensOf, type View } from './lib/usage';
 
 	// The ranking is also the picker: each row is a button, and the pressed one is what the
@@ -24,6 +25,7 @@
 		selected,
 		onSelect,
 		notice,
+		buckets,
 		limit = 10
 	}: {
 		views: View[];
@@ -35,8 +37,21 @@
 		onSelect: (id: string) => void;
 		/** A line above the table, e.g. why the Users view is missing. */
 		notice?: string;
+		/** The time buckets the trend values fall in, for the trend tooltip. */
+		buckets: Bucket[];
 		limit?: number;
 	} = $props();
+
+	const bucketStarts = $derived(buckets.map((b) => b.start));
+	const bucketEnds = $derived(buckets.map((b) => b.end));
+	// A trend point named by what it counts, so it reads the same in either language.
+	const trendFormat = $derived(
+		sort === 'tokens'
+			? (v: number) => `${m.usage_sort_tokens()} ${fmtTokens(v)}`
+			: sort === 'requests'
+				? (v: number) => `${m.usage_requests()} ${fmtGrouped(v)}`
+				: (v: number) => `${m.usage_failed()} ${fmtGrouped(v)}`
+	);
 
 	let expanded = $state(false);
 	// "Deleted keys" is not ranked, so it stays when the list is cut to the top ten.
@@ -172,7 +187,12 @@
 							</span>
 						</span>
 						<span class={wide}>
-							<Sparkline values={item.row.trend[sort]} />
+							<Sparkline
+								values={item.row.trend[sort]}
+								times={bucketStarts}
+								ends={bucketEnds}
+								format={trendFormat}
+							/>
 						</span>
 					</button>
 				</li>

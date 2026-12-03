@@ -16,11 +16,13 @@
 		fmtRate,
 		fmtReplicas,
 		fmtSeconds,
+		fmtSparkRate,
 		kvTone,
 		type ModelRow,
 		modelStatus,
 		TABLE_ROWS
 	} from './lib/models';
+	import type { SparkPoint } from './lib/trend';
 
 	// One row per model, worst first; the first ten, then "Show all". The name opens the model in
 	// Analytics; the row only tints on hover. Too narrow a card scrolls the table sideways inside it.
@@ -39,8 +41,8 @@
 		notice?: string;
 		/** Already sorted. */
 		rows: ModelRow[];
-		/** Requests per second over the last hour, by model key. */
-		sparks: Map<string, number[]>;
+		/** Requests per second over the selected window, by model key. */
+		sparks: Map<string, SparkPoint[]>;
 		state: WidgetState;
 		/** Where to deploy a model, for the empty state. */
 		emptyHref: string;
@@ -188,7 +190,14 @@
 									{fmtCount(row.waiting)}
 								</Table.Cell>
 								<Table.Cell class={cn(plain, 'pr-0')}>
-									<Sparkline values={sparks.get(row.key) ?? []} class="h-6" />
+									{@const spark = sparks.get(row.key) ?? []}
+									<Sparkline
+										values={spark.map((p) => p.value)}
+										times={spark.map((p) => p.start)}
+										ends={spark.map((p) => p.end)}
+										format={fmtSparkRate}
+										class="h-6"
+									/>
 								</Table.Cell>
 							</Table.Row>
 						{/each}

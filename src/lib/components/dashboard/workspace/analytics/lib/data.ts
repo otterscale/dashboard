@@ -34,7 +34,12 @@ function labelByPod(samples: Sample[] | undefined, label: string): Map<string, s
 	return out;
 }
 
-export type PodFacts = { pods: Omit<PodNow, 'gpu'>[]; quota: Quota };
+export type PodFacts = {
+	pods: Omit<PodNow, 'gpu'>[];
+	quota: Quota;
+	/** Restarts per pod over the range, including pods that were deleted before its end. */
+	restarts: Map<string, number>;
+};
 
 /** Every pod in the namespace with its state, CPU, memory and restarts over `restartRange`. */
 export async function fetchPods(
@@ -85,7 +90,9 @@ export async function fetchPods(
 				exitCode: exitCode.get(pod)
 			};
 		});
-	return { pods, quota: quotaOf(byLabel(r.quota, 'resource')) };
+	const restartsByPod = new Map(restarts);
+	for (const [pod, n] of initRestarts) restartsByPod.set(pod, (restartsByPod.get(pod) ?? 0) + n);
+	return { pods, quota: quotaOf(byLabel(r.quota, 'resource')), restarts: restartsByPod };
 }
 
 export type GpuCards = {

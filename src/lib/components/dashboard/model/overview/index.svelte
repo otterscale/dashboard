@@ -33,11 +33,12 @@
 		kvQuery,
 		listManagedModels,
 		type ManagedModel,
+		readyQuery,
 		rpsQuery,
 		type Sample,
 		workspaceByNamespace
 	} from './lib/queries';
-	import { type ModelRange, rangeKeys, sparkValues, type TrendLine, trendLines } from './lib/trend';
+	import { type ModelRange, rangeKeys, sparkSeries, type TrendLine, trendLines } from './lib/trend';
 	import ModelsTable from './models-table.svelte';
 	import SummaryStrip, { type SummaryItem } from './summary-strip.svelte';
 	import TrendChart from './trend-chart.svelte';
@@ -72,18 +73,18 @@
 	const transport: Transport = getContext('transport');
 	const client = createClient(ResourceService, transport);
 
-	const HOUR = 3600_000;
-	const SPARK_STEP = 120;
-
 	let loaded = $state(false);
 	let managed = $state.raw<ManagedModel[] | undefined>(undefined);
 	let apiFailed = $state(false);
 	let metrics = $state.raw<Partial<Record<InstantField, Map<string, number>>>>({});
 	let promFailed = $state(false);
 	let desired = $state.raw(desiredByDeployment([]));
+	/** Ready replicas at the end of a past window; undefined while the window ends now. */
+	let readyAtEnd = $state.raw<Map<string, number> | undefined>(undefined);
 	let rpsRange = $state.raw<ModelRange[] | undefined>(undefined);
 	let kvRange = $state.raw<ModelRange[] | undefined>(undefined);
-	let sparkRange = $state.raw<ModelRange[] | undefined>(undefined);
+	/** The window the range results cover, for the table's sparklines. */
+	let rangeWindow = $state.raw({ startMs: 0, endMs: 0 });
 
 	function samples(result: InstantVector[]): Sample[] {
 		return result.map((v) => ({
@@ -135,39 +136,38 @@
 		const fields = Object.keys(queries) as InstantField[];
 		const step = computeStep(startMs, endMs);
 
-		const [api, rps, kv, spark, ...instant] = await Promise.allSettled([
+		const [api, rps, kv, ...instant] = await Promise.allSettled([
 			listManagedModels(client, cluster, namespace),
 			prometheusDriver.rangeQuery(rpsQuery(namespace), startMs, endMs, step),
 			prometheusDriver.rangeQuery(kvQuery(namespace), startMs, endMs, step),
-			prometheusDriver.rangeQuery(rpsQuery(namespace), endMs - HOUR, endMs, SPARK_STEP),
 			...fields.map((f) => prometheusDriver.instantQuery(queries[f], at))
 		]);
 
-		// Desired replicas need the Deployments the objects name.
-		let nextDesired = desiredByDeployment([]);
+		// Replicas need the Deployments the objects name. Ready comes from the objects' status,
+		// which is now; a window that ends in the past reads it at its end, like everything else.
 		const list = api.status === 'fulfilled' ? api.value : undefined;
-		const q = list
-			? desiredQuery(
-					namespace,
-					list.map((x) => x.deployment ?? '')
-				)
-			: undefined;
-		if (q) {
+		const deployments = list?.map((x) => x.deployment ?? '') ?? [];
+		const replicas = async (q: string | undefined, what: string) => {
+			if (!q) return undefined;
 			try {
-				nextDesired = desiredByDeployment(
-					samples((await prometheusDriver.instantQuery(q, at)).result)
-				);
+				return desiredByDeployment(samples((await prometheusDriver.instantQuery(q, at)).result));
 			} catch (error) {
-				console.error('Failed to read desired replicas:', error);
+				console.error(`Failed to read ${what} replicas:`, error);
+				return undefined;
 			}
-		}
+		};
+		const [nextDesired, nextReady] = await Promise.all([
+			replicas(list ? desiredQuery(namespace, deployments) : undefined, 'desired'),
+			replicas(list && !endIsNow ? readyQuery(namespace, deployments) : undefined, 'ready')
+		]);
 		if (run !== generation) return;
 
 		if (api.status === 'rejected')
 			console.error('Failed to list LLMInferenceServices:', api.reason);
 		managed = list;
 		apiFailed = api.status === 'rejected';
-		desired = nextDesired;
+		desired = nextDesired ?? desiredByDeployment([]);
+		readyAtEnd = nextReady;
 
 		const next: Partial<Record<InstantField, Map<string, number>>> = {};
 		fields.forEach((f, i) => {
@@ -179,7 +179,7 @@
 
 		rpsRange = rps.status === 'fulfilled' ? ranges(rps.value.result) : undefined;
 		kvRange = kv.status === 'fulfilled' ? ranges(kv.value.result) : undefined;
-		sparkRange = spark.status === 'fulfilled' ? ranges(spark.value.result) : undefined;
+		rangeWindow = { startMs, endMs };
 		loaded = true;
 	}
 
@@ -194,7 +194,7 @@
 	});
 	onDestroy(() => reload.stop());
 
-	const rows = $derived(sortModels(buildRows(managed, metrics, desired)));
+	const rows = $derived(sortModels(buildRows(managed, metrics, desired, readyAtEnd)));
 	const summary = $derived(summarize(rows));
 	// The charts draw the four busiest models of those that report; the table has the rest.
 	const drawable = $derived(rangeKeys(rpsRange, kvRange));
@@ -210,7 +210,8 @@
 			: m.model_overview_kv_by_model_note()
 	);
 
-	const sparks = $derived(sparkValues(sparkRange ?? []));
+	// The table's sparklines draw the same requests per second as the chart, over the same window.
+	const sparks = $derived(sparkSeries(rpsRange ?? [], rangeWindow.startMs, rangeWindow.endMs));
 
 	const rpsTrend = $derived(trendLines(rpsRange ?? [], colors, 'sum'));
 	const kvTrend = $derived(trendLines(kvRange ?? [], colors, 'max'));

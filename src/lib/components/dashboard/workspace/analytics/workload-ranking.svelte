@@ -2,6 +2,7 @@
 	import { TONE_TEXT, type WidgetState } from '$lib/components/dashboard/kit';
 	import { fmt, fmtCores, fmtGiB, fmtPct } from '$lib/components/dashboard/kit/format';
 	import RankingCard, { type RankRow } from '$lib/components/dashboard/kit/ranking-card.svelte';
+	import type { Trend } from '$lib/components/dashboard/kit/sparkline.svelte';
 	import { m } from '$lib/messages';
 
 	import { kindLabel } from './lib/labels';
@@ -38,7 +39,7 @@
 		history: boolean;
 		windowLabel: string;
 		/** The selected metric's line per row, for History's trend column. */
-		trends: Map<string, number[]>;
+		trends: Map<string, Trend>;
 	} = $props();
 
 	const workspace = $derived(rows.find((row) => row.entry.id === WORKSPACE_ID));
@@ -51,6 +52,15 @@
 					quota
 				)
 			: 0
+	);
+
+	// A trend point in its line's unit: cores, bytes or restarts.
+	const trendFormat = $derived(
+		metric === 'cpu'
+			? (v: number) => `${fmtCores(v)} ${m.analytics_unit_cores()}`
+			: metric === 'memory'
+				? (v: number) => `${fmtGiB(v)} ${m.analytics_unit_gib()}`
+				: (v: number) => fmt(v)
 	);
 
 	const chip = (entry: Entry) =>
@@ -120,7 +130,8 @@
 			values: [
 				{ text: fmt(totals.restarts), class: totals.restarts > 0 ? 'text-chart-1' : undefined },
 				{ text: `${fmt(totals.podsReady)} / ${fmt(totals.podsTotal)}`, minor: true },
-				{ text: status(entry), class: STATE_CLASS[entry.state], minor: true }
+				// Status is the live objects', which a past window cannot have; it shows only in Now.
+				...(history ? [] : [{ text: status(entry), class: STATE_CLASS[entry.state], minor: true }])
 			]
 		};
 	}
@@ -138,7 +149,7 @@
 				? [
 						{ text: m.analytics_restarts() },
 						{ text: m.ws_analytics_pods_ready(), minor: true },
-						{ text: m.status(), minor: true }
+						...(history ? [] : [{ text: m.status(), minor: true }])
 					]
 				: [
 						{ text: m.ws_analytics_used() },
@@ -170,8 +181,7 @@
 					: metric === 'gpu'
 						? m.ws_analytics_sorted_gpu()
 						: m.ws_analytics_sorted_restarts(),
-			hasQuota(quota, metric) ? m.ws_analytics_quota_bars() : '',
-			m.ws_analytics_select_row()
+			hasQuota(quota, metric) ? m.ws_analytics_quota_bars() : ''
 		]
 			.filter(Boolean)
 			.join(' ')
@@ -190,6 +200,7 @@
 	{selected}
 	{onSelect}
 	history={history && metric !== 'gpu'}
+	{trendFormat}
 	limit={10}
 	showAllLabel={(count) => m.ws_analytics_show_all({ count })}
 	valueWidth={metric === 'restarts' ? 'auto-cols-[5rem]' : 'auto-cols-[4.5rem]'}

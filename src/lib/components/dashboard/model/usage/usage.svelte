@@ -381,6 +381,7 @@
 			selected={selectedId}
 			onSelect={(id) => (params.selected = id)}
 			notice={keysUnreadable ? m.usage_keys_unreadable() : undefined}
+			{buckets}
 		/>
 
 		{#if selected && rankState === 'ready'}

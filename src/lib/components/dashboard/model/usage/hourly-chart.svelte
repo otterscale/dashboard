@@ -8,7 +8,7 @@
 </script>
 
 <script lang="ts">
-	import { BarChart } from 'layerchart';
+	import { BarChart, Highlight } from 'layerchart';
 
 	import { Panel, type WidgetState } from '$lib/components/dashboard/kit';
 	import * as Chart from '$lib/components/ui/chart/index.js';
@@ -107,6 +107,7 @@
 					{data}
 					x="date"
 					seriesLayout="stack"
+					highlight={false}
 					bandPadding={0.18}
 					yDomain={[0, top || 1]}
 					padding={{ top: 6, right: 4, bottom: 22, left: 52 }}
@@ -114,12 +115,16 @@
 					props={{
 						// A card-coloured outline leaves a 2px seam between the two stacked parts.
 						bars: { stroke: 'var(--card)', strokeWidth: 1, rounded: 'none', motion: 'none' },
-						highlight: { area: { class: 'fill-muted' } },
 						xAxis: { ticks: xTicks, format: xFormat },
 						yAxis: { ticks: yTicks, format },
 						grid: { x: false, yTicks }
 					}}
 				>
+					<!-- The hovered bucket's band goes under the bars: LayerChart's own highlight draws
+					     above the marks and would hide the bar it points at. -->
+					{#snippet belowMarks()}
+						<Highlight area={{ class: 'fill-muted' }} />
+					{/snippet}
 					{#snippet tooltip()}
 						<Chart.Tooltip labelFormatter={(d: Date) => bucketLabel(d)}>
 							{#snippet formatter({ item, name, value })}

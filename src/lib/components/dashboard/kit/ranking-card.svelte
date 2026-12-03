@@ -1,4 +1,6 @@
 <script lang="ts" module>
+	import type { Trend } from './sparkline.svelte';
+
 	export type RankMetric = 'cpu' | 'memory' | 'gpu' | 'restarts';
 
 	export type RankValue = {
@@ -29,7 +31,8 @@
 		/** Colour of the note, e.g. a warning for "Starting". */
 		noteClass?: string;
 		values: RankValue[];
-		trend?: number[];
+		/** The line in History's trend column; its times let the tooltip name each point. */
+		trend?: Trend;
 		sortKey: number;
 	};
 </script>
@@ -61,6 +64,7 @@
 		onSelect,
 		history,
 		trendMax,
+		trendFormat,
 		limit,
 		metrics,
 		trendLabel,
@@ -82,6 +86,8 @@
 		onSelect: (id: string) => void;
 		history: boolean;
 		trendMax?: number;
+		/** A trend value as its tooltip shows it. */
+		trendFormat?: (value: number) => string;
 		/** Show this many rows until "Show all" is pressed. */
 		limit?: number;
 		/** The tabs; Cluster's four (CPU, Memory, GPU, Restarts) when left out. */
@@ -269,7 +275,12 @@
 						{/if}
 						{#if history}
 							<span class="@max-2xl:hidden">
-								<Sparkline values={row.trend ?? []} max={trendMax} />
+								<Sparkline
+									values={row.trend?.values ?? []}
+									times={row.trend?.times}
+									max={trendMax}
+									format={trendFormat}
+								/>
 							</span>
 						{/if}
 					</button>

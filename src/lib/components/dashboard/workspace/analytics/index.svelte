@@ -30,12 +30,13 @@
 		historyTotals,
 		inEntry,
 		isLive,
-		lineValues,
+		lineTrend,
 		podGpu,
 		type PodNow,
 		type RankMetric,
 		restartBars,
 		restartBucket,
+		restartsOf,
 		type Totals,
 		totalsOf,
 		type Volume,
@@ -194,6 +195,7 @@
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- built and read in one pass
 		const names = new Set(podsNow.map((pod) => pod.pod));
 		for (const volume of volumes.data ?? []) volume.pods.forEach((pod) => names.add(pod));
+		for (const pod of pods.data?.restarts.keys() ?? []) names.add(pod);
 		if (history) {
 			for (const list of [...Object.values(usageHistory.data ?? {}), restartHistory.data ?? []]) {
 				for (const s of list) if (s.labels.pod) names.add(s.labels.pod);
@@ -205,7 +207,11 @@
 	const nowRows = $derived(
 		entries.map((e) => ({
 			entry: e,
-			totals: totalsOf(podsNow.filter((pod) => inEntry(e.id, pod.pod, owner)))
+			totals: {
+				...totalsOf(podsNow.filter((pod) => inEntry(e.id, pod.pod, owner))),
+				// Pods gone before the end are not in `podsNow`, but their restarts still count.
+				restarts: restartsOf(e.id, pods.data?.restarts ?? new Map(), owner)
+			}
 		}))
 	);
 
@@ -237,7 +243,9 @@
 	} as const;
 	const trends = $derived.by(() => {
 		const key = TREND_KEY[metric];
-		return new Map([...linesByEntry].map(([id, lines]) => [id, key ? lineValues(lines[key]) : []]));
+		return new Map(
+			[...linesByEntry].map(([id, lines]) => [id, lineTrend(key ? lines[key] : undefined)])
+		);
 	});
 
 	const selectedRow = $derived(rows.find((row) => row.entry.id === entry.id));
