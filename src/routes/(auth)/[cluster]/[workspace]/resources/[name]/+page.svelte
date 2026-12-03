@@ -17,7 +17,7 @@
 			},
 			{
 				title: page.params.name!,
-				url: resolve('/(auth)/[cluster]/[workspace]/[name]', {
+				url: resolve('/(auth)/[cluster]/[workspace]/resources/[name]', {
 					cluster: page.params.cluster!,
 					workspace: page.params.workspace!,
 					name: page.params.name!
