@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import { averaged, hamiWorkload, inNamespace, nodePodQueries, q } from './promql';
+import {
+	averaged,
+	hamiWorkload,
+	inNamespace,
+	nodePodQueries,
+	q,
+	restartBucketsQuery,
+	restartedPodQueries,
+	restartsByNode
+} from './promql';
 
 describe('hamiWorkload', () => {
 	it('copies exported_namespace and exported_pod over the exporter’s own labels when set', () => {
@@ -37,5 +46,28 @@ describe('nodePodQueries', () => {
 		expect(queries.gpuTotal).toContain('"device_uuid", "$1", "UUID"');
 		expect(queries.gpuTotal).toContain('DCGM_FI_DEV_FB_RESERVED{hostname="gpu-01"}');
 		expect(queries.gpuUsed).toContain('DCGM_FI_DEV_FB_USED{hostname="gpu-01"}');
+	});
+});
+
+describe('restart joins', () => {
+	it('places a pod deleted before the end where it last ran', () => {
+		const expr = restartsByNode('6h');
+		expect(expr).toContain('max by (namespace, pod, node) (kube_pod_info)');
+		expect(expr).toContain(
+			'or on (namespace, pod) topk by (namespace, pod) (1, max by (namespace, pod, node) (last_over_time(kube_pod_info[6h])))'
+		);
+	});
+
+	it('scopes a node to the pods seen on it during each bucket', () => {
+		expect(restartBucketsQuery({ node: 'n1' }, 300)).toContain(
+			'last_over_time(kube_pod_info{node="n1"}[300s])'
+		);
+	});
+
+	it('keeps the last reason of a pod that is gone', () => {
+		const { reason } = restartedPodQueries({ namespace: 'ns' }, '6h');
+		expect(reason).toContain(
+			'last_over_time(kube_pod_container_status_last_terminated_reason{namespace="ns"}[6h])'
+		);
 	});
 });

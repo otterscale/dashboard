@@ -23,6 +23,7 @@ import {
 	desiredQuery,
 	instantQueries,
 	managedModelFromObject,
+	readyQuery,
 	workspaceByNamespace
 } from './queries';
 
@@ -68,16 +69,16 @@ describe('modelStatus', () => {
 		});
 	});
 
-	it('Queueing wins over No traffic', () => {
+	it('is Queueing with requests waiting even when the window saw none finish', () => {
 		expect(modelStatus(row({ name: 'a', windowRequests: 0, waiting: 1 })).state).toBe('queueing');
 	});
 
-	it('is No traffic when the window saw no request', () => {
+	it('is Serving when ready but the window saw no request', () => {
 		expect(modelStatus(row({ name: 'a', windowRequests: 0 }))).toEqual({
-			state: 'idle',
-			tone: 'muted'
+			state: 'serving',
+			tone: 'ok'
 		});
-		expect(modelStatus(row({ name: 'a', windowRequests: undefined })).state).toBe('idle');
+		expect(modelStatus(row({ name: 'a', windowRequests: undefined })).state).toBe('serving');
 	});
 
 	it('is Serving otherwise, with 80 % KV still Serving', () => {
@@ -223,8 +224,9 @@ describe('queries', () => {
 	it('groups every number by namespace, service and model name', () => {
 		const q = instantQueries('db286l', '1h');
 		expect(q.rps).toBe(
-			'sum by (namespace, llm_inference_service, model_name) (rate(vllm:request_success_total{namespace="db286l"}[5m]))'
+			'sum by (namespace, llm_inference_service, model_name) (rate(vllm:request_success_total{namespace="db286l"}[1h]))'
 		);
+		expect(q.ttft).toContain('[1h]');
 		expect(q.kv).toContain(
 			'max by (namespace, llm_inference_service, model_name) (vllm:kv_cache_usage_perc'
 		);
@@ -237,6 +239,9 @@ describe('queries', () => {
 		expect(desiredQuery('', [])).toBeUndefined();
 		expect(desiredQuery('db286l', ['qwen-kserve', 'a.b'])).toBe(
 			'max by (namespace, deployment) (kube_deployment_spec_replicas{namespace="db286l",deployment=~"qwen-kserve|a\\\\.b"})'
+		);
+		expect(readyQuery('', ['q'])).toBe(
+			'max by (namespace, deployment) (kube_deployment_status_replicas_ready{deployment=~"q"})'
 		);
 	});
 
@@ -300,5 +305,12 @@ describe('queries', () => {
 		expect(by['n/new']).toMatchObject({ ready: 0, desired: 1 });
 		expect(by['m/standalone:llama']).toMatchObject({ name: 'llama', ready: 2, desired: 2 });
 		expect(pickerId('m/standalone:llama')).toBe('standalone:llama');
+	});
+
+	it('takes ready replicas at the end of a past window from kube-state-metrics', () => {
+		const managed = [{ namespace: 'n', name: 'qwen', readyReplicas: 2, deployment: 'qwen-kserve' }];
+		const rows = buildRows(managed, {}, new Map(), new Map([['n/qwen-kserve', 0]]));
+		expect(rows[0]).toMatchObject({ ready: 0 });
+		expect(buildRows(managed, {}, new Map(), new Map())[0]).toMatchObject({ ready: 2 });
 	});
 });

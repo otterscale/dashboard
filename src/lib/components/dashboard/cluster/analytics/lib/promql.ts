@@ -53,11 +53,19 @@ const spec = (
 ): string =>
 	`sum by (${by}) (kube_pod_container_resource_${kind}{resource="${resource}"${extra}} ${LIVE_PODS})`;
 
+/**
+ * Where each pod runs at the end of `range`, or for a pod deleted before it (replaced by a rollout,
+ * or after crash-looping) where it last ran. One node per pod, so the joins stay one-to-one.
+ */
+const podNodeOver = (range: string, where = '') =>
+	`(max by (namespace, pod, node) (kube_pod_info${where})` +
+	` or on (namespace, pod) topk by (namespace, pod) (1, max by (namespace, pod, node) (last_over_time(kube_pod_info${where}[${range}]))))`;
+
 /** Container restarts over `range`, summed per node. */
 export function restartsByNode(range: string): string {
 	return (
 		`sum by (node) (increase(kube_pod_container_status_restarts_total[${range}])` +
-		` * on (namespace, pod) group_left (node) max by (namespace, pod, node) (kube_pod_info))`
+		` * on (namespace, pod) group_left (node) ${podNodeOver(range)})`
 	);
 }
 
@@ -303,7 +311,7 @@ export function restartBucketsQuery(
 	}
 	return (
 		`sum(increase(kube_pod_container_status_restarts_total[${w}])` +
-		` * on (namespace, pod) group_left () max by (namespace, pod) (kube_pod_info{node=${q(scope.node)}}))`
+		` * on (namespace, pod) group_left () ${podNodeOver(w, `{node=${q(scope.node)}}`)})`
 	);
 }
 
@@ -315,11 +323,14 @@ export function restartedPodQueries(
 	const where = 'namespace' in scope ? `{namespace=${q(scope.namespace)}}` : '';
 	const onNode =
 		'node' in scope
-			? ` * on (namespace, pod) group_left () max by (namespace, pod) (kube_pod_info{node=${q(scope.node)}})`
+			? ` * on (namespace, pod) group_left () ${podNodeOver(range, `{node=${q(scope.node)}}`)}`
 			: '';
 	return {
 		restarts: `sum by (namespace, pod) (increase(kube_pod_container_status_restarts_total${where}[${range}])${onNode}) > 0.5`,
-		reason: `max by (namespace, pod, reason) (kube_pod_container_status_last_terminated_reason${where})`,
-		placement: `max by (namespace, pod, node) (kube_pod_info${where})`
+		// The reason at the end; a pod deleted before it keeps the last one it reported.
+		reason:
+			`max by (namespace, pod, reason) (kube_pod_container_status_last_terminated_reason${where})` +
+			` or on (namespace, pod) topk by (namespace, pod) (1, max by (namespace, pod, reason) (last_over_time(kube_pod_container_status_last_terminated_reason${where}[${range}])))`,
+		placement: podNodeOver(range, where)
 	};
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { modelColors } from './models';
-import { rangeKeys, sparkValues, trendLines } from './trend';
+import { rangeKeys, sparkBucketMs, sparkSeries, trendLines } from './trend';
 
 const range = (key: string, values: number[]) => ({
 	key,
@@ -41,10 +41,35 @@ describe('trendLines', () => {
 	});
 });
 
-describe('sparkValues', () => {
-	it('adds the series of one model together', () => {
-		const s = sparkValues([range('n/a', [1, 2]), range('n/a', [3, 4]), range('n/b', [5])]);
-		expect(s.get('n/a')).toEqual([4, 6]);
-		expect(s.get('n/b')).toEqual([5]);
+describe('sparkBucketMs', () => {
+	const H = 3_600_000;
+	it('keeps a window to 60 points on whole minutes, hours or days', () => {
+		expect(sparkBucketMs(0, H)).toBe(120_000);
+		expect(sparkBucketMs(0, 24 * H)).toBe(1800_000);
+		expect(sparkBucketMs(0, 7 * 24 * H)).toBe(10_800_000);
+		expect(sparkBucketMs(0, 30 * 24 * H)).toBe(43_200_000);
+		expect(sparkBucketMs(0, 365 * 24 * H)).toBe(7 * 86_400_000);
+	});
+});
+
+describe('sparkSeries', () => {
+	const M = 60_000;
+	it("adds one model's series together and averages each bucket over the window", () => {
+		// One hour: 2-minute buckets, samples every minute.
+		const a1 = { key: 'n/a', points: [0, 1, 2, 3].map((i) => ({ time: i * M, value: i })) };
+		const a2 = { key: 'n/a', points: [0, 1, 2, 3].map((i) => ({ time: i * M, value: 10 })) };
+		const s = sparkSeries([a1, a2], 0, 60 * M, 0).get('n/a')!;
+		expect(s).toHaveLength(30);
+		expect(s[0]).toEqual({ start: 0, end: 2 * M, value: 10.5 });
+		expect(s[1].value).toBe(12.5);
+		expect(s[2].value).toBeNaN();
+	});
+
+	it('starts buckets on a whole bucket in local time and clips the ends to the window', () => {
+		const offset = 8 * 60 * M;
+		const start = 5 * M; // 08:05 local
+		const s = sparkSeries([{ key: 'n/a', points: [] }], start, start + 60 * M, offset).get('n/a')!;
+		expect(s[0]).toMatchObject({ start, end: 6 * M });
+		expect(s.at(-1)!.end).toBe(start + 60 * M);
 	});
 });

@@ -211,6 +211,20 @@ export function totalsOf(pods: PodNow[]): Totals {
 	return { cpu, memory, gpu, restarts, podsReady, podsTotal };
 }
 
+/**
+ * One row's restarts from every pod that has a counter in the range, so pods deleted before its
+ * end (replaced by a rollout, or after crash-looping) still count.
+ */
+export function restartsOf(
+	entryId: string,
+	restarts: Map<string, number>,
+	owner: Map<string, string>
+): number {
+	let total = 0;
+	for (const [pod, n] of restarts) if (inEntry(entryId, pod, owner)) total += Math.round(n);
+	return total;
+}
+
 /** The workspace's ResourceQuota, in cores and bytes; a missing key is no quota for it. */
 export type Quota = { cpu?: number; memory?: number; gpuMemory?: number };
 
@@ -448,9 +462,10 @@ export function lineStats(line: Line | undefined): { avg?: number; peak?: number
 }
 
 /** A line's values in time order, for a sparkline. */
-export function lineValues(line: Line | undefined): number[] {
-	if (!line) return [];
-	return [...line.keys()].sort((a, b) => a - b).map((t) => line.get(t) ?? 0);
+export function lineTrend(line: Line | undefined): { values: number[]; times: number[] } {
+	if (!line) return { values: [], times: [] };
+	const times = [...line.keys()].sort((a, b) => a - b);
+	return { values: times.map((t) => line.get(t) ?? 0), times };
 }
 
 /**

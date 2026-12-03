@@ -7,6 +7,7 @@
 		fetchInstant,
 		fetchRange,
 		rangeLiteral,
+		seriesTrend,
 		stepFor
 	} from '$lib/components/dashboard/kit/fetch';
 	import { fmt, fmtPct, pressureText } from '$lib/components/dashboard/kit/format';
@@ -15,6 +16,7 @@
 		type RankMetric,
 		type RankRow
 	} from '$lib/components/dashboard/kit/ranking-card.svelte';
+	import type { Trend } from '$lib/components/dashboard/kit/sparkline.svelte';
 	import { m } from '$lib/messages';
 
 	import { averaged, NODE_FACTS, nodeRankingQueries, nodeTrendQuery } from '../lib/promql';
@@ -97,7 +99,7 @@
 		(nodes) => nodes.length === 0
 	);
 
-	const trends = new Loader<Map<string, number[]>>(async () => {
+	const trends = new Loader<Map<string, Trend>>(async () => {
 		const r = await fetchRange(
 			client,
 			{ trend: nodeTrendQuery(metric) },
@@ -106,7 +108,7 @@
 			stepFor(start, end, 40)
 		);
 		if (!r) return null;
-		return new Map(r.trend.map((s) => [s.labels.node, s.points.map((p) => p.v)]));
+		return new Map(r.trend.map((s) => [s.labels.node, seriesTrend(s)]));
 	});
 
 	// After each answer, tell the page the order so it can preselect the first node. A first
@@ -226,7 +228,9 @@
 <RankingCard
 	title={m.analytics_node_ranking()}
 	subtitle={history
-		? m.analytics_ranking_history_hint({ window: windowLabel })
+		? metric === 'restarts'
+			? m.analytics_ranking_history_total_hint({ window: windowLabel })
+			: m.analytics_ranking_history_hint({ window: windowLabel })
 		: m.analytics_ranking_now_hint()}
 	bind:metric
 	axisLabel={metric === 'restarts'
@@ -242,4 +246,5 @@
 	{onSelect}
 	{history}
 	trendMax={metric === 'restarts' ? undefined : 100}
+	trendFormat={metric === 'restarts' ? (v) => fmt(v) : (v) => fmtPct(v, 1)}
 />

@@ -8,12 +8,13 @@
 		fetchInstant,
 		fetchRange,
 		rangeLiteral,
+		seriesTrend,
 		stats,
 		stepFor
 	} from '$lib/components/dashboard/kit/fetch';
 	import { fmt, fmtGpuGiB, fmtPct, GIB } from '$lib/components/dashboard/kit/format';
 	import { Loader } from '$lib/components/dashboard/kit/loader.svelte';
-	import Sparkline from '$lib/components/dashboard/kit/sparkline.svelte';
+	import Sparkline, { type Trend } from '$lib/components/dashboard/kit/sparkline.svelte';
 	import * as Table from '$lib/components/ui/table';
 	import { m } from '$lib/messages';
 	import { classifyThreshold, thresholdClasses } from '$lib/prometheus';
@@ -36,8 +37,8 @@
 		uuid: string;
 		device: string;
 		model: string;
-		util: number[];
-		used: number[];
+		util: Trend;
+		used: Trend;
 		utilNow?: number;
 		utilAvg?: number;
 		usedNow?: number;
@@ -66,8 +67,8 @@
 						uuid,
 						device: s.labels.device ?? uuid,
 						model: gpuModelName(s.labels.modelName),
-						util: s.points.map((p) => p.v),
-						used: mem?.points.map((p) => p.v) ?? [],
+						util: seriesTrend(s),
+						used: mem ? seriesTrend(mem) : { values: [], times: [] },
 						utilNow: stats(s).last,
 						utilAvg: utilAvg.get(uuid),
 						usedNow: stats(mem).last,
@@ -127,7 +128,12 @@
 						>
 					</Table.Cell>
 					<Table.Cell class={cn(CELL, 'w-[22%]')}>
-						<Sparkline values={row.util} max={100} />
+						<Sparkline
+							values={row.util.values}
+							times={row.util.times}
+							max={100}
+							format={(v) => fmtPct(v, 1)}
+						/>
 					</Table.Cell>
 					<Table.Cell class={CELL}>
 						<span class="font-[550]">{fmtPct(row.utilNow)}</span>
@@ -136,7 +142,12 @@
 						</span>
 					</Table.Cell>
 					<Table.Cell class={cn(CELL, 'w-[22%]')}>
-						<Sparkline values={row.used} max={row.total} />
+						<Sparkline
+							values={row.used.values}
+							times={row.used.times}
+							max={row.total}
+							format={(v) => `${fmtGpuGiB(v)} GiB`}
+						/>
 					</Table.Cell>
 					<Table.Cell class={cn(CELL, 'text-right font-mono text-xs')}>
 						{fmtGpuGiB(row.usedNow)} / {fmt((row.total ?? 0) / GIB, 1)} GiB

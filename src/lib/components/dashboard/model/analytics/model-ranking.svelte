@@ -9,10 +9,12 @@
 		fetchInstant,
 		fetchRange,
 		rangeLiteral,
+		seriesTrend,
 		stepFor
 	} from '$lib/components/dashboard/kit/fetch';
 	import { Loader } from '$lib/components/dashboard/kit/loader.svelte';
 	import RankingCard, { type RankRow } from '$lib/components/dashboard/kit/ranking-card.svelte';
+	import type { Trend } from '$lib/components/dashboard/kit/sparkline.svelte';
 	import { m } from '$lib/messages';
 
 	import {
@@ -20,6 +22,7 @@
 		fmtPercent,
 		fmtRate,
 		fmtSeconds,
+		fmtSparkRate,
 		modelKeyFromLabels
 	} from '../overview/lib/models';
 	import {
@@ -28,7 +31,8 @@
 		desiredByDeployment,
 		desiredQuery,
 		listManagedModels,
-		type ManagedModel
+		type ManagedModel,
+		readyQuery
 	} from '../overview/lib/queries';
 	import EmptyState from './empty-state.svelte';
 	import {
@@ -111,17 +115,22 @@
 		if (!result) return null;
 		const metric = (field: RankField) => byModel(result[field], RANK_COMBINE[field]);
 
-		// Desired replicas, from the Deployments the objects name (as Overview does).
+		// Replicas, from the Deployments the objects name (as Overview does), read at the same time
+		// as the rest. Ready otherwise comes from the objects' status, which is now, so History asks
+		// for it at the end of its window too.
 		let desired = desiredByDeployment([]);
-		const q = managed
-			? desiredQuery(
-					namespace,
-					managed.map((x) => x.deployment ?? '')
-				)
-			: undefined;
+		let readyAtEnd: Map<string, number> | undefined;
+		const deployments = managed?.map((x) => x.deployment ?? '') ?? [];
+		const q = managed ? desiredQuery(namespace, deployments) : undefined;
 		if (q) {
-			const r = await fetchInstant(client, { desired: q });
-			if (r) desired = desiredByDeployment(r.desired);
+			const queries: Record<string, string> = { desired: q };
+			const rq = history ? readyQuery(namespace, deployments) : undefined;
+			if (rq) queries.ready = rq;
+			const r = await fetchInstant(client, queries, at);
+			if (r) {
+				desired = desiredByDeployment(r.desired);
+				if (r.ready) readyAtEnd = desiredByDeployment(r.ready);
+			}
 		}
 
 		const rows = buildRows(
@@ -135,7 +144,8 @@
 				windowRequests: metric('windowRequests'),
 				pods: metric('pods')
 			},
-			desired
+			desired,
+			readyAtEnd
 		);
 		const extra = {
 			running: metric('running'),
@@ -152,7 +162,7 @@
 		}));
 	});
 
-	const trends = new Loader<Map<string, number[]>>(async () => {
+	const trends = new Loader<Map<string, Trend>>(async () => {
 		const step = stepFor(start, end, 40);
 		const r = await fetchRange(
 			client,
@@ -162,7 +172,7 @@
 			step
 		);
 		if (!r) return null;
-		return new Map(r.trend.map((s) => [modelKeyFromLabels(s.labels), s.points.map((p) => p.v)]));
+		return new Map(r.trend.map((s) => [modelKeyFromLabels(s.labels), seriesTrend(s)]));
 	});
 
 	const ranked = $derived(rankModels(values.data ?? [], tab));
@@ -257,6 +267,9 @@
 {:else}
 	<RankingCard
 		title={m.model_analytics_ranking()}
+		subtitle={history
+			? m.model_analytics_ranking_history_hint({ window: windowLabel })
+			: m.analytics_ranking_now_hint()}
 		bind:metric={tab}
 		metrics={TABS}
 		axisLabel={m.model_analytics_col_model()}
@@ -267,6 +280,7 @@
 		{onSelect}
 		{history}
 		trendLabel={m.model_analytics_col_trend()}
+		trendFormat={fmtSparkRate}
 		limit={10}
 		showAllLabel={(count) => m.model_analytics_show_all({ count })}
 	/>
