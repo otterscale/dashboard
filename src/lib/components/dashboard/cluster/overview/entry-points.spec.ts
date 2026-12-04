@@ -47,6 +47,19 @@ const PHISON_HCI: EntryPointInputs = {
 const byId = (inputs: EntryPointInputs, id: string) =>
 	buildEntryPoints(inputs).find((entry) => entry.id === id);
 
+// The inference Gateway has one listener: HTTPS bound to the inference domain when it has one,
+// plain HTTP on any host otherwise.
+const https = (hostname: string) => ({ name: 'https', protocol: 'HTTPS', port: 443, hostname });
+const http = { name: 'http', protocol: 'HTTP', port: 80 };
+const withInferenceListener = (inferenceURL: string, listener: object): EntryPointInputs => ({
+	...PHISON_HCI,
+	info: { ...PHISON_HCI.info, inferenceURL },
+	gateways: [
+		gateway('gateway-system', 'external', '10.102.197.24'),
+		{ ...gateway('kserve', 'external', '10.102.197.25'), spec: { listeners: [listener] } }
+	]
+});
+
 describe('buildEntryPoints', () => {
 	it('reads phison-hci as it was', () => {
 		expect(buildEntryPoints(PHISON_HCI)).toEqual([
@@ -103,6 +116,44 @@ describe('buildEntryPoints', () => {
 			gateway: 'kserve/external',
 			state: 'no-gateway'
 		});
+	});
+
+	it('matches a domain inference URL to the listener hostname', () => {
+		const inputs = withInferenceListener('https://llm.example.com', https('llm.example.com'));
+		expect(byId(inputs, 'inference-ingress')).toEqual({
+			id: 'inference-ingress',
+			address: 'llm.example.com',
+			activeOn: undefined,
+			gateway: 'kserve/external',
+			state: 'unannounced'
+		});
+	});
+
+	it('reports a domain inference URL no listener is bound to', () => {
+		const inputs = withInferenceListener('https://llm.example.com', https('other.example.com'));
+		expect(byId(inputs, 'inference-ingress')).toEqual({
+			id: 'inference-ingress',
+			address: 'llm.example.com',
+			gateway: 'kserve/external',
+			state: 'no-gateway'
+		});
+	});
+
+	it('judges an IP inference URL by the gateway addresses, not the listener hostname', () => {
+		const inputs = withInferenceListener('http://10.102.197.25', https('llm.example.com'));
+		expect(byId(inputs, 'inference-ingress')?.state).toBe('unannounced');
+	});
+
+	it('takes a listener without a hostname as serving any domain', () => {
+		const inputs = withInferenceListener('http://llm.example.com', http);
+		expect(byId(inputs, 'inference-ingress')?.state).toBe('unannounced');
+	});
+
+	it('matches a domain to a wildcard listener hostname by suffix', () => {
+		const wildcard = withInferenceListener('https://llm.ai.example.com', https('*.example.com'));
+		expect(byId(wildcard, 'inference-ingress')?.state).toBe('unannounced');
+		const apex = withInferenceListener('https://example.com', https('*.example.com'));
+		expect(byId(apex, 'inference-ingress')?.state).toBe('no-gateway');
 	});
 
 	it('reads the Lease whether Cilium joins namespace and Service with a dash or a dot', () => {
