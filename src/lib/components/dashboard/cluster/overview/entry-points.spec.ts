@@ -50,7 +50,7 @@ const byId = (inputs: EntryPointInputs, id: string) =>
 // The inference Gateway has one listener: HTTPS bound to the inference domain when it has one,
 // plain HTTP on any host otherwise.
 const https = (hostname: string) => ({ name: 'https', protocol: 'HTTPS', port: 443, hostname });
-const HTTP = { name: 'http', protocol: 'HTTP', port: 80 };
+const http = { name: 'http', protocol: 'HTTP', port: 80 };
 const withInferenceListener = (inferenceURL: string, listener: object): EntryPointInputs => ({
 	...PHISON_HCI,
 	info: { ...PHISON_HCI.info, inferenceURL },
@@ -145,7 +145,7 @@ describe('buildEntryPoints', () => {
 	});
 
 	it('takes a listener without a hostname as serving any domain', () => {
-		const inputs = withInferenceListener('http://llm.example.com', HTTP);
+		const inputs = withInferenceListener('http://llm.example.com', http);
 		expect(byId(inputs, 'inference-ingress')?.state).toBe('unannounced');
 	});
 
