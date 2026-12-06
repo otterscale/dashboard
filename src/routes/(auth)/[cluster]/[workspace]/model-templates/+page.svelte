@@ -7,6 +7,10 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import KindViewer from '$lib/components/kind-viewer/kind-viewer.svelte';
+	import {
+		modelEntrySelector,
+		TEMPLATE_NAMESPACE
+	} from '$lib/components/kind-viewer/kind-viewer-grid-layouts/modeltemplate/contract';
 	import * as Alert from '$lib/components/ui/alert/index.js';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import * as Empty from '$lib/components/ui/empty/index.js';
@@ -30,13 +34,13 @@
 
 	const isClusterAdmin = $derived(page.data.isClusterAdmin === true);
 	const cluster = $derived(page.params.cluster!);
-	const namespace = 'otterscale-system';
+	const namespace = TEMPLATE_NAMESPACE;
 	const group = 'serving.kserve.io';
 	const version = 'v1alpha2';
 	const kind = 'LLMInferenceServiceConfig';
 	const resource = 'llminferenceserviceconfigs';
-	const fieldSelector = 'metadata.namespace==otterscale-system';
-	const labelSelector = 'template.phison.com/template-role=model';
+	const fieldSelector = `metadata.namespace==${TEMPLATE_NAMESPACE}`;
+	const labelSelector = modelEntrySelector;
 
 	const transport: Transport = getContext('transport');
 	const client = createClient(ResourceService, transport);

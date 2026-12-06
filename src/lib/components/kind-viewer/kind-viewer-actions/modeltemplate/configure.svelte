@@ -13,31 +13,41 @@
 	import Deploy from '$lib/components/kind-viewer/kind-viewer-actions/modeltemplate/deploy.svelte';
 	import {
 		buildTemplateDict,
+		capacityShortfalls,
 		coerceSelection,
 		defaultSelection,
 		describeEntry,
-		gpuAmountLabel,
 		gpuOptions,
 		gpuProductLabel,
-		gpusOptions,
 		kvOffloadOptions,
 		type ModelTemplate,
 		type ModelTemplateObject,
+		type NodeCapacity,
+		nodeCapacity,
+		type NodeObject,
 		pickTemplate,
-		replicasOptions,
+		replicaCountOptions,
 		routingOptions,
 		type Selection,
-		templateResources,
+		templateFootprint,
+		withReplicas,
 		workloadDescription,
 		workloadLabel,
 		workloadOptions
 	} from '$lib/components/kind-viewer/kind-viewer-grid-layouts/modeltemplate/catalog';
+	import {
+		deploymentSelector,
+		TEMPLATE_LABELS
+	} from '$lib/components/kind-viewer/kind-viewer-grid-layouts/modeltemplate/contract';
+	import * as Alert from '$lib/components/ui/alert/index.js';
 	import Button from '$lib/components/ui/button/button.svelte';
+	import * as Card from '$lib/components/ui/card/index.js';
 	import * as Dialog from '$lib/components/ui/dialog';
+	import * as Empty from '$lib/components/ui/empty/index.js';
 	import * as Field from '$lib/components/ui/field/index.js';
 	import * as Item from '$lib/components/ui/item';
-	import * as RadioGroup from '$lib/components/ui/radio-group/index.js';
 	import * as Select from '$lib/components/ui/select/index.js';
+	import { Separator } from '$lib/components/ui/separator/index.js';
 	import { Spinner } from '$lib/components/ui/spinner/index.js';
 	import { Switch } from '$lib/components/ui/switch/index.js';
 
@@ -72,6 +82,8 @@
 	const transport: Transport = getContext('transport');
 	const resourceClient = createClient(ResourceService, transport);
 
+	const RESOURCE_NAMES = { memory: 'memory', disk: 'KV cache disk' } as const;
+
 	const ACTION_LABELS: Record<ConfigureAction, string> = {
 		view: 'View',
 		copy: 'Copy',
@@ -82,6 +94,8 @@
 	let templatesLoading = $state(false);
 	let templatesError: string | undefined = $state(undefined);
 	let loadToken = 0;
+	/** The cluster's nodes, to warn when the replicas outgrow them; empty when they cannot be read. */
+	let nodes: NodeCapacity[] = $state([]);
 
 	const summary = $derived(describeEntry(entry));
 	const dict = $derived(buildTemplateDict(templates));
@@ -103,7 +117,7 @@
 	let returning = false;
 
 	async function listTemplates(): Promise<ModelTemplateObject[]> {
-		const modelLabel = entry.metadata?.labels?.['template.phison.com/model'];
+		const modelLabel = entry.metadata?.labels?.[TEMPLATE_LABELS.model];
 		if (!modelLabel) return [];
 		const items: ModelTemplateObject[] = [];
 		let continueToken: string | undefined = undefined;
@@ -114,7 +128,7 @@
 				group,
 				version,
 				resource,
-				labelSelector: `template.phison.com/template-role=deployment,template.phison.com/model=${modelLabel}`,
+				labelSelector: deploymentSelector(modelLabel),
 				continue: continueToken
 			} as ListRequest);
 			continueToken = response.continue;
@@ -123,6 +137,25 @@
 			}
 		} while (continueToken);
 		return items;
+	}
+
+	async function loadNodes() {
+		try {
+			const response = await resourceClient.list({
+				cluster,
+				group: '',
+				version: 'v1',
+				resource: 'nodes',
+				namespace: ''
+			} as ListRequest);
+			nodes = response.items
+				.filter((item) => item.object)
+				.map((item) => nodeCapacity(item.object as unknown as NodeObject));
+		} catch (error) {
+			// Without the nodes there is nothing to compare against; the dialog works on.
+			console.warn('Failed to list nodes for the capacity check:', error);
+			nodes = [];
+		}
 	}
 
 	async function loadTemplates() {
@@ -160,15 +193,13 @@
 				routing: 'false'
 			};
 			loadTemplates();
+			loadNodes();
 		});
 	});
 
 	const workloads = $derived(workloadOptions(dict));
 	const gpus = $derived(gpuOptions(dict, selection.workload));
-	const counts = $derived(gpusOptions(dict, selection.workload, selection.gpu));
-	const replicaCounts = $derived(
-		replicasOptions(dict, selection.workload, selection.gpu, selection.gpus)
-	);
+	const replicaCounts = $derived(replicaCountOptions(selection.gpus));
 	const kvValues = $derived(
 		kvOffloadOptions(dict, selection.workload, selection.gpu, selection.gpus, selection.replicas)
 	);
@@ -187,6 +218,8 @@
 	const routingOn = $derived(routingValues.includes('true'));
 	const routingOff = $derived(routingValues.includes('false'));
 	const chosen = $derived(pickTemplate(dict, selection));
+	const replicaCount = $derived(Number(selection.replicas) || 1);
+	const shortfalls = $derived(chosen ? capacityShortfalls(chosen, replicaCount, nodes) : []);
 
 	function update(patch: Partial<Selection>) {
 		selection = coerceSelection(dict, { ...selection, ...patch });
@@ -195,33 +228,39 @@
 	function proceed() {
 		if (!chosen) return;
 		pendingTemplate = chosen;
-		pendingObject = chosen.object as ServingKserveIoV1Alpha2LLMInferenceServiceConfig;
+		pendingObject = withReplicas(
+			chosen.object as ServingKserveIoV1Alpha2LLMInferenceServiceConfig,
+			selection.replicas
+		);
 		pendingAction = action;
 		open = false;
 	}
 
 	function formatTokens(tokens: number): string {
+		const mebi = 1024 * 1024;
+		if (tokens >= mebi && tokens % mebi === 0) return `${tokens / mebi}M`;
 		return tokens >= 1024 && tokens % 1024 === 0 ? `${tokens / 1024}K` : String(tokens);
 	}
 
-	function workloadFacts(workload: string): string {
-		const lengths: number[] = [];
-		for (const byGpus of Object.values(dict[workload] ?? {}))
-			for (const byReplicas of Object.values(byGpus))
-				for (const byOffload of Object.values(byReplicas))
-					for (const byRouting of Object.values(byOffload))
-						for (const bucket of Object.values(byRouting))
-							for (const template of bucket) {
-								const length = template.details.maxModelLen;
-								if (length !== null && !lengths.includes(length)) lengths.push(length);
-							}
-		if (lengths.length === 0) return '';
-		return `${lengths
-			.sort((a, b) => a - b)
-			.map(formatTokens)
-			.join(' / ')} context`;
+	/** A per-replica figure, prefixed with the replica count when there is more than one. */
+	function timesReplicas(perReplica: string): string {
+		return replicaCount > 1 ? `${replicaCount} × ${perReplica}` : perReplica;
+	}
+
+	function replicaLabel(count: string): string {
+		return `${count} ${count === '1' ? 'replica' : 'replicas'}`;
 	}
 </script>
+
+{#snippet stat(label: string, value: string | undefined, caption: string)}
+	<Item.Root size="xs" class="items-start p-0">
+		<Item.Content>
+			<Item.Description>{label}</Item.Description>
+			<Item.Title class="text-lg font-semibold tabular-nums">{value ?? '–'}</Item.Title>
+			<Item.Description>{caption}</Item.Description>
+		</Item.Content>
+	</Item.Root>
+{/snippet}
 
 <Dialog.Root
 	bind:open
@@ -249,62 +288,53 @@
 		</Dialog.Header>
 
 		{#if templatesLoading}
-			<div class="flex items-center gap-2 py-6 text-sm text-muted-foreground" aria-live="polite">
-				<Spinner class="size-4" />
-				Listing the deployment templates of this model…
-			</div>
+			<Empty.Root>
+				<Empty.Header>
+					<Empty.Media variant="icon"><Spinner /></Empty.Media>
+					<Empty.Title>Listing the deployment templates of this model</Empty.Title>
+				</Empty.Header>
+			</Empty.Root>
 		{:else if templatesError}
-			<Item.Root class="items-start rounded-lg bg-muted p-4">
-				<Item.Media variant="icon" class="text-destructive">
-					<TriangleAlertIcon />
-				</Item.Media>
-				<Item.Content class="text-left">
-					<Item.Title>Could not list the deployment templates</Item.Title>
-					<Item.Description>{templatesError}</Item.Description>
-				</Item.Content>
-			</Item.Root>
+			<Alert.Root variant="destructive">
+				<TriangleAlertIcon />
+				<Alert.Title>Could not list the deployment templates</Alert.Title>
+				<Alert.Description>{templatesError}</Alert.Description>
+			</Alert.Root>
 		{:else if workloads.length === 0}
-			<Item.Root class="items-start rounded-lg bg-muted p-4">
-				<Item.Media variant="icon" class="text-amber-600 dark:text-amber-500">
-					<TriangleAlertIcon />
-				</Item.Media>
-				<Item.Content class="text-left">
-					<Item.Title>No deployment templates</Item.Title>
-					<Item.Description>
+			<Empty.Root>
+				<Empty.Header>
+					<Empty.Media variant="icon"><TriangleAlertIcon /></Empty.Media>
+					<Empty.Title>No deployment templates</Empty.Title>
+					<Empty.Description>
 						No deployment template of this model carries the workload, GPU, replicas and KV cache
 						offload labels.
-					</Item.Description>
-				</Item.Content>
-			</Item.Root>
+					</Empty.Description>
+				</Empty.Header>
+			</Empty.Root>
 		{:else}
 			<Field.Group class="gap-6">
-				<RadioGroup.Root
-					value={selection.workload}
-					onValueChange={(value) => update({ workload: value })}
-					aria-label="Workload"
-					class="grid gap-3 sm:grid-cols-3"
-				>
-					{#each workloads as workload (workload)}
-						{@const id = `workload-${workload}`}
-						{@const facts = workloadFacts(workload)}
-						<Field.Label for={id}>
-							<Field.Field orientation="horizontal">
-								<Field.Content class="gap-1">
-									<Field.Title>{workloadLabel(workload)}</Field.Title>
-									{#if facts}
-										<p class="text-sm text-muted-foreground">{facts}</p>
-									{/if}
-									<Field.Description class="text-xs">
-										{workloadDescription(workload)}
-									</Field.Description>
-								</Field.Content>
-								<RadioGroup.Item value={workload} {id} />
-							</Field.Field>
-						</Field.Label>
-					{/each}
-				</RadioGroup.Root>
+				<Field.Field>
+					<Field.Label for="workload">Workload</Field.Label>
+					<Select.Root
+						type="single"
+						value={selection.workload}
+						onValueChange={(value) => update({ workload: value })}
+					>
+						<Select.Trigger id="workload" class="w-full">
+							{workloadLabel(selection.workload)}
+						</Select.Trigger>
+						<Select.Content>
+							{#each workloads as workload (workload)}
+								<Select.Item value={workload} label={workloadLabel(workload)} />
+							{/each}
+						</Select.Content>
+					</Select.Root>
+					{#if workloadDescription(selection.workload)}
+						<Field.Description>{workloadDescription(selection.workload)}</Field.Description>
+					{/if}
+				</Field.Field>
 
-				<div class="grid gap-4 sm:grid-cols-3">
+				<div class="grid gap-4 sm:grid-cols-2">
 					<Field.Field>
 						<Field.Label for="gpu-type">Type</Field.Label>
 						<Select.Root
@@ -313,31 +343,11 @@
 							onValueChange={(value) => update({ gpu: value })}
 						>
 							<Select.Trigger id="gpu-type" class="w-full">
-								<span class="truncate">
-									{gpuProductLabel(dict, selection.workload, selection.gpu)}
-								</span>
+								{gpuProductLabel(dict, selection.workload, selection.gpu)}
 							</Select.Trigger>
 							<Select.Content>
 								{#each gpus as gpu (gpu)}
 									<Select.Item value={gpu} label={gpuProductLabel(dict, selection.workload, gpu)} />
-								{/each}
-							</Select.Content>
-						</Select.Root>
-					</Field.Field>
-
-					<Field.Field>
-						<Field.Label for="gpu-count">GPU per replica</Field.Label>
-						<Select.Root
-							type="single"
-							value={selection.gpus}
-							onValueChange={(value) => update({ gpus: value })}
-						>
-							<Select.Trigger id="gpu-count" class="w-full">
-								<span class="truncate">{gpuAmountLabel(selection.gpus)} GPU</span>
-							</Select.Trigger>
-							<Select.Content>
-								{#each counts as count (count)}
-									<Select.Item value={count} label={`${gpuAmountLabel(count)} GPU`} />
 								{/each}
 							</Select.Content>
 						</Select.Root>
@@ -351,17 +361,11 @@
 							onValueChange={(value) => update({ replicas: value })}
 						>
 							<Select.Trigger id="replica-count" class="w-full">
-								<span class="truncate">
-									{selection.replicas || '–'}
-									{selection.replicas === '1' ? 'replica' : 'replicas'}
-								</span>
+								{selection.replicas ? replicaLabel(selection.replicas) : '–'}
 							</Select.Trigger>
 							<Select.Content>
 								{#each replicaCounts as count (count)}
-									<Select.Item
-										value={count}
-										label={`${count} ${count === '1' ? 'replica' : 'replicas'}`}
-									/>
+									<Select.Item value={count} label={replicaLabel(count)} />
 								{/each}
 							</Select.Content>
 						</Select.Root>
@@ -412,87 +416,103 @@
 				</Field.Field>
 			</Field.Group>
 
-			<div class="rounded-lg bg-muted p-4">
-				{#if chosen}
-					{@const details = chosen.details}
-					{@const resources = templateResources(chosen.object)}
-					{@const replicaCount = Number(chosen.replicas) || 1}
-					<dl class="grid grid-cols-3 gap-4">
-						<div>
-							<dt class="text-xs text-muted-foreground">Concurrency</dt>
-							<dd class="text-lg font-semibold tabular-nums">
-								{details.concurrency ?? '–'}
-							</dd>
-							<dd class="text-xs text-muted-foreground">
-								requests{replicaCount > 1 ? ` × ${replicaCount} replicas` : ''}
-							</dd>
-						</div>
-						<div>
-							<dt class="text-xs text-muted-foreground">Context length</dt>
-							<dd class="text-lg font-semibold tabular-nums">
-								{details.maxModelLen !== null ? formatTokens(details.maxModelLen) : '–'}
-							</dd>
-							<dd class="text-xs text-muted-foreground">tokens</dd>
-						</div>
-						<div>
-							<dt class="text-xs text-muted-foreground">Engine</dt>
-							<dd class="text-lg font-semibold tabular-nums">
-								{details.vllmVersion ? `vLLM ${details.vllmVersion}` : '–'}
-							</dd>
-							<dd class="text-xs text-muted-foreground">
-								{details.tensorParallelSize !== null
+			{#if chosen}
+				{@const details = chosen.details}
+				{@const footprint = templateFootprint(chosen.object, replicaCount)}
+				<Card.Root size="sm">
+					<Card.Content class="flex flex-col gap-4">
+						<Item.Group class="grid grid-cols-3">
+							{@render stat(
+								'VRAM',
+								footprint.vram?.total,
+								footprint.gpu ? timesReplicas(footprint.gpu) : 'in total'
+							)}
+							{@render stat(
+								'CPU',
+								footprint.cpu?.total,
+								footprint.cpu && replicaCount > 1
+									? timesReplicas(footprint.cpu.perReplica)
+									: 'requested'
+							)}
+							{@render stat(
+								'Disk',
+								footprint.disk?.total,
+								!footprint.disk
+									? 'no KV cache disk'
+									: replicaCount > 1
+										? `${timesReplicas(footprint.disk.perReplica)} KV cache`
+										: 'KV cache'
+							)}
+						</Item.Group>
+						<Separator />
+						<Item.Group class="grid grid-cols-3">
+							{@render stat(
+								'Concurrency',
+								details.concurrency?.toString(),
+								`requests${replicaCount > 1 ? ` × ${replicaCount} replicas` : ''}`
+							)}
+							{@render stat(
+								'Context length',
+								details.maxModelLen !== null ? formatTokens(details.maxModelLen) : undefined,
+								'tokens'
+							)}
+							{@render stat(
+								'Engine',
+								details.vllmVersion ? `vLLM ${details.vllmVersion}` : undefined,
+								details.tensorParallelSize !== null
 									? `tensor parallel ${details.tensorParallelSize}`
-									: ''}
-							</dd>
-						</div>
-					</dl>
-					{#if resources.cpu !== null || resources.memory !== null || resources.vram !== null}
-						<dl class="mt-4 grid grid-cols-3 gap-4 border-t pt-4">
-							<div>
-								<dt class="text-xs text-muted-foreground">CPU</dt>
-								<dd class="text-lg font-semibold tabular-nums">{resources.cpu ?? '–'}</dd>
-								<dd class="text-xs text-muted-foreground">cores per replica</dd>
-							</div>
-							<div>
-								<dt class="text-xs text-muted-foreground">DRAM</dt>
-								<dd class="text-lg font-semibold tabular-nums">{resources.memory ?? '–'}</dd>
-								<dd class="text-xs text-muted-foreground">host memory per replica</dd>
-							</div>
-							<div>
-								<dt class="text-xs text-muted-foreground">VRAM</dt>
-								<dd class="text-lg font-semibold tabular-nums">{resources.vram ?? '–'}</dd>
-								<dd class="text-xs text-muted-foreground">{resources.gpu ?? 'in total'}</dd>
-							</div>
-						</dl>
-					{/if}
+									: ''
+							)}
+						</Item.Group>
+					</Card.Content>
 					{#if selection.kvOffload === 'true' && details.kvOffloadCpuGibibytes !== null}
-						<p class="mt-3 text-xs text-muted-foreground">
-							KV cache offload tiers: {details.kvOffloadCpuGibibytes} Gi host memory{details.kvOffloadStorageDefaultGibibytes !==
-							null
-								? ` + ${details.kvOffloadStorageDefaultGibibytes} Gi disk`
-								: ''}.
-						</p>
+						<Card.Footer>
+							<Card.Description>
+								KV cache offload tiers: {details.kvOffloadCpuGibibytes} Gi host memory{details.kvOffloadStorageDefaultGibibytes !==
+								null
+									? ` + ${details.kvOffloadStorageDefaultGibibytes} Gi disk`
+									: ''} per replica.
+							</Card.Description>
+						</Card.Footer>
 					{/if}
-					{#if details.provisional}
-						<p class="mt-3 text-xs text-amber-600 dark:text-amber-500">
-							Provisional: capacity and resources are predictions, not measurements.
-						</p>
-					{/if}
-				{:else}
-					<Item.Root class="items-start p-0">
-						<Item.Media variant="icon" class="text-amber-600 dark:text-amber-500">
-							<TriangleAlertIcon />
-						</Item.Media>
-						<Item.Content class="text-left">
-							<Item.Title>No matching template</Item.Title>
-							<Item.Description>
-								No template of this model matches the selected workload, GPU, replicas, KV cache
-								offload and routing.
-							</Item.Description>
-						</Item.Content>
-					</Item.Root>
+				</Card.Root>
+				{#if shortfalls.length > 0}
+					<Alert.Root>
+						<TriangleAlertIcon />
+						<Alert.Title>May not fit the cluster</Alert.Title>
+						<Alert.Description>
+							<ul class="list-disc pl-4">
+								{#each shortfalls as shortfall (shortfall.resource)}
+									<li>
+										{shortfall.scope === 'replica'
+											? `One replica needs ${shortfall.required} of ${RESOURCE_NAMES[shortfall.resource]}; the largest node has ${shortfall.available}.`
+											: `${replicaCount} replicas need ${shortfall.required} of ${RESOURCE_NAMES[shortfall.resource]}; the nodes have ${shortfall.available} in all.`}
+									</li>
+								{/each}
+							</ul>
+							Replicas that do not fit stay pending. Other workloads on the nodes take from the same capacity.
+						</Alert.Description>
+					</Alert.Root>
 				{/if}
-			</div>
+				{#if details.provisional}
+					<Alert.Root>
+						<TriangleAlertIcon />
+						<Alert.Title>Provisional</Alert.Title>
+						<Alert.Description>
+							Capacity and resources are predictions, not measurements.
+						</Alert.Description>
+					</Alert.Root>
+				{/if}
+			{:else}
+				<Alert.Root>
+					<TriangleAlertIcon />
+					<Alert.Title>No matching template</Alert.Title>
+					<Alert.Description>
+						No template of this model matches the selected workload, GPU, KV cache offload and
+						routing.
+					</Alert.Description>
+				</Alert.Root>
+			{/if}
 		{/if}
 
 		<Dialog.Footer>
