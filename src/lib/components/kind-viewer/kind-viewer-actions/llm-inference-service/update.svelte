@@ -17,6 +17,12 @@
 
 	import Form from '$lib/components/dynamic-form/form.svelte';
 	import { fetchAllGpuNodes, type NodeInfo } from '$lib/components/gpu-allocation';
+	import {
+		ANNOTATION_DEVICES_ALLOCATED,
+		getPodNodeName,
+		isPodTerminated,
+		parsePodGpuAllocations
+	} from '$lib/components/gpu-allocation/hami';
 	import GPUResource from '$lib/components/kind-viewer/kind-viewer-actions/utils/gpu-resources.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import * as Dialog from '$lib/components/ui/dialog';
@@ -79,6 +85,72 @@
 				})
 		);
 		return lodash.merge({}, ...bases, lodash.get(object, ['spec'], {}));
+	}
+
+	type Placement = { type?: string; node?: string };
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any
+	type Pod = Record<string, any>;
+
+	async function fetchPods(): Promise<Pod[]> {
+		try {
+			const response = await resourceClient.list({
+				cluster,
+				namespace,
+				group: '',
+				version: 'v1',
+				resource: 'pods',
+				labelSelector: `app.kubernetes.io/part-of=llminferenceservice,app.kubernetes.io/name=${object.metadata?.name}`
+			});
+			return response.items.flatMap((item) => (item.object ? [item.object as Pod] : []));
+		} catch (error) {
+			console.warn('Failed to list the pods of the service:', error);
+			return [];
+		}
+	}
+
+	// Where the service's GPU pods run now. A value is reported only when every
+	// pod of the role agrees, so replicas spread over nodes are not pinned to one.
+	function getActualPlacement(pods: Pod[], nodes: NodeInfo[], prefill: boolean): Placement {
+		const typeByDevice = new Map(
+			nodes.flatMap((node) => node.devices.map((device) => [device.id, device.type] as const))
+		);
+		const types: string[] = [];
+		const nodeNames: string[] = [];
+		for (const pod of pods) {
+			if (isPodTerminated(pod) || pod.metadata?.deletionTimestamp) continue;
+			if ((pod.metadata?.labels?.['llm-d.ai/role'] === 'prefill') !== prefill) continue;
+
+			const allocations = parsePodGpuAllocations(
+				pod.metadata?.annotations?.[ANNOTATION_DEVICES_ALLOCATED]
+			);
+			if (allocations.length === 0) continue;
+
+			for (const allocation of allocations) {
+				const type = typeByDevice.get(allocation.uuid);
+				if (type && !types.includes(type)) types.push(type);
+			}
+			const nodeName = getPodNodeName(pod);
+			if (nodeName && !nodeNames.includes(nodeName)) nodeNames.push(nodeName);
+		}
+		return {
+			type: types.length === 1 ? types[0] : undefined,
+			node: nodeNames.length === 1 ? nodeNames[0] : undefined
+		};
+	}
+
+	// What the spec asks for wins; what it leaves open shows where the pods run.
+	// The node is only carried over when it belongs to the chosen GPU type.
+	function getInitialPlacement(specified: Placement, actual: Placement): Placement {
+		const type = specified.type ?? actual.type;
+		const node = specified.node ?? (type === actual.type ? actual.node : undefined);
+		return { type, node };
+	}
+
+	function getSpecifiedPlacement(spec: Record<string, unknown>, path: string[]): Placement {
+		return {
+			type: lodash.get(spec, [...path, 'annotations', 'nvidia.com/use-gputype']),
+			node: lodash.get(spec, [...path, 'template', 'nodeSelector', 'kubernetes.io/hostname'])
+		};
 	}
 
 	let values = $state(getInitialValues());
@@ -206,7 +278,7 @@
 		<Tabs.Root value={currentStep}>
 			<!-- Step 1: Workload Placement -->
 			<Tabs.Content value={steps[0]}>
-				{#await Promise.all([fetchAllGpuNodes(resourceClient, cluster), fetchEffectiveSpec()])}
+				{#await Promise.all( [fetchAllGpuNodes(resourceClient, cluster), fetchEffectiveSpec(), fetchPods()] )}
 					<Empty.Root>
 						<Empty.Header>
 							<Empty.Media variant="icon">
@@ -215,7 +287,7 @@
 							<Empty.Title>Loading</Empty.Title>
 						</Empty.Header>
 					</Empty.Root>
-				{:then [allGPUNodes, effectiveSpec]}
+				{:then [allGPUNodes, effectiveSpec, pods]}
 					{@const allGPUDevices = getAllGPUDevices(allGPUNodes)}
 					{@const resourceTopology = getResourceTopology(allGPUDevices)}
 					{@const gpuWorkloadPlacementSchema = getWorkloadPlacementSchema(resourceTopology)}
@@ -249,14 +321,10 @@
 									}
 								}
 							} as UiSchemaRoot}
-							initialValue={{
-								type: lodash.get(effectiveSpec, ['annotations', 'nvidia.com/use-gputype']),
-								node: lodash.get(effectiveSpec, [
-									'template',
-									'nodeSelector',
-									'kubernetes.io/hostname'
-								])
-							} as FormValue}
+							initialValue={getInitialPlacement(
+								getSpecifiedPlacement(effectiveSpec, []),
+								getActualPlacement(pods, allGPUNodes, false)
+							) as FormValue}
 							handleSubmit={{
 								posthook: (form) => {
 									const value = getValueSnapshot(form);
@@ -340,27 +408,14 @@
 								}
 							} as UiSchemaRoot}
 							initialValue={{
-								decode: {
-									type: lodash.get(effectiveSpec, ['annotations', 'nvidia.com/use-gputype']),
-									node: lodash.get(effectiveSpec, [
-										'template',
-										'nodeSelector',
-										'kubernetes.io/hostname'
-									])
-								},
-								prefill: {
-									type: lodash.get(effectiveSpec, [
-										'prefill',
-										'annotations',
-										'nvidia.com/use-gputype'
-									]),
-									node: lodash.get(effectiveSpec, [
-										'prefill',
-										'template',
-										'nodeSelector',
-										'kubernetes.io/hostname'
-									])
-								}
+								decode: getInitialPlacement(
+									getSpecifiedPlacement(effectiveSpec, []),
+									getActualPlacement(pods, allGPUNodes, false)
+								),
+								prefill: getInitialPlacement(
+									getSpecifiedPlacement(effectiveSpec, ['prefill']),
+									getActualPlacement(pods, allGPUNodes, true)
+								)
 							} as FormValue}
 							handleSubmit={{
 								posthook: (form) => {
