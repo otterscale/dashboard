@@ -51,6 +51,36 @@
 	const transport: Transport = getContext('transport');
 	const resourceClient = createClient(ResourceService, transport);
 
+	const configResource = 'llminferenceserviceconfigs';
+
+	// A service deployed from a template or a configuration keeps its workload in
+	// the configurations named by spec.baseRefs, and its own spec only holds the
+	// overrides. The placement form therefore reads the merged spec.
+	async function fetchEffectiveSpec(): Promise<Record<string, unknown>> {
+		const baseRefs = lodash.get(object, ['spec', 'baseRefs'], []) as Array<{ name?: string }>;
+		const bases = await Promise.all(
+			baseRefs
+				.filter((baseRef) => baseRef?.name)
+				.map(async (baseRef) => {
+					try {
+						const response = await resourceClient.get({
+							cluster,
+							namespace,
+							group,
+							version,
+							resource: configResource,
+							name: baseRef.name
+						});
+						return lodash.get(response.object, ['spec'], {}) as Record<string, unknown>;
+					} catch (error) {
+						console.warn(`Failed to read configuration ${baseRef.name}:`, error);
+						return {};
+					}
+				})
+		);
+		return lodash.merge({}, ...bases, lodash.get(object, ['spec'], {}));
+	}
+
 	let values = $state(getInitialValues());
 
 	function getInitialValues() {
@@ -176,7 +206,7 @@
 		<Tabs.Root value={currentStep}>
 			<!-- Step 1: Workload Placement -->
 			<Tabs.Content value={steps[0]}>
-				{#await fetchAllGpuNodes(resourceClient, cluster)}
+				{#await Promise.all([fetchAllGpuNodes(resourceClient, cluster), fetchEffectiveSpec()])}
 					<Empty.Root>
 						<Empty.Header>
 							<Empty.Media variant="icon">
@@ -185,14 +215,12 @@
 							<Empty.Title>Loading</Empty.Title>
 						</Empty.Header>
 					</Empty.Root>
-				{:then allGPUNodes}
+				{:then [allGPUNodes, effectiveSpec]}
 					{@const allGPUDevices = getAllGPUDevices(allGPUNodes)}
 					{@const resourceTopology = getResourceTopology(allGPUDevices)}
 					{@const gpuWorkloadPlacementSchema = getWorkloadPlacementSchema(resourceTopology)}
-					{@const isSingleNode =
-						lodash.has(object, 'spec.template') && !lodash.has(object, 'spec.prefill')}
-					{@const isPrefillDecode =
-						lodash.has(object, 'spec.template') && lodash.has(object, 'spec.prefill')}
+					{@const isPrefillDecode = lodash.has(effectiveSpec, 'prefill')}
+					{@const isSingleNode = !isPrefillDecode}
 					{#if isSingleNode}
 						<Form
 							schema={{
@@ -222,9 +250,8 @@
 								}
 							} as UiSchemaRoot}
 							initialValue={{
-								type: lodash.get(object, ['spec', 'annotations', 'nvidia.com/use-gputype']),
-								node: lodash.get(object, [
-									'spec',
+								type: lodash.get(effectiveSpec, ['annotations', 'nvidia.com/use-gputype']),
+								node: lodash.get(effectiveSpec, [
 									'template',
 									'nodeSelector',
 									'kubernetes.io/hostname'
@@ -314,23 +341,20 @@
 							} as UiSchemaRoot}
 							initialValue={{
 								decode: {
-									type: lodash.get(object, ['spec', 'annotations', 'nvidia.com/use-gputype']),
-									node: lodash.get(object, [
-										'spec',
+									type: lodash.get(effectiveSpec, ['annotations', 'nvidia.com/use-gputype']),
+									node: lodash.get(effectiveSpec, [
 										'template',
 										'nodeSelector',
 										'kubernetes.io/hostname'
 									])
 								},
 								prefill: {
-									type: lodash.get(object, [
-										'spec',
+									type: lodash.get(effectiveSpec, [
 										'prefill',
 										'annotations',
 										'nvidia.com/use-gputype'
 									]),
-									node: lodash.get(object, [
-										'spec',
+									node: lodash.get(effectiveSpec, [
 										'prefill',
 										'template',
 										'nodeSelector',
