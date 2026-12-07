@@ -149,7 +149,7 @@
 					ariaInvalidProp
 				)}
 			>
-				<span>
+				<span class="truncate">
 					{optionsProxy.find((option) => option.value === value)?.label ??
 						value ??
 						attributes.placeholder}
