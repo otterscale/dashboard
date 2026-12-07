@@ -366,7 +366,8 @@
 					{/if}
 				</Field.Field>
 
-				<div class="grid gap-4 sm:grid-cols-2">
+				<!-- A card's name is long and a replica count is short, so the card takes two thirds. -->
+				<div class="grid gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
 					<Field.Field>
 						<Field.Label for="gpu-type">Type</Field.Label>
 						<Select.Root
