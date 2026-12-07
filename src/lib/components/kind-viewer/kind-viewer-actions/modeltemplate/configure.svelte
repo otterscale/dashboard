@@ -30,6 +30,7 @@
 		routingOptions,
 		type Selection,
 		templateFootprint,
+		templatesForNodes,
 		withReplicas,
 		workloadDescription,
 		workloadLabel,
@@ -37,6 +38,7 @@
 	} from '$lib/components/kind-viewer/kind-viewer-grid-layouts/modeltemplate/catalog';
 	import {
 		deploymentSelector,
+		TEMPLATE_ANNOTATIONS,
 		TEMPLATE_LABELS
 	} from '$lib/components/kind-viewer/kind-viewer-grid-layouts/modeltemplate/contract';
 	import * as Alert from '$lib/components/ui/alert/index.js';
@@ -94,11 +96,31 @@
 	let templatesLoading = $state(false);
 	let templatesError: string | undefined = $state(undefined);
 	let loadToken = 0;
-	/** The cluster's nodes, to warn when the replicas outgrow them; empty when they cannot be read. */
+	/**
+	 * The cluster's nodes: a deploy offers only the cards they carry, and warns when the
+	 * replicas outgrow them. Empty when they cannot be read.
+	 */
 	let nodes: NodeCapacity[] = $state([]);
 
 	const summary = $derived(describeEntry(entry));
-	const dict = $derived(buildTemplateDict(templates));
+	// Viewing or copying a template needs no node; deploying one does.
+	const offered = $derived(action === 'deploy' ? templatesForNodes(templates, nodes) : templates);
+	const dict = $derived(buildTemplateDict(offered));
+	const otherCards = $derived(
+		offered.length === 0
+			? [
+					...new Set(
+						templates.map(
+							(template) =>
+								template.metadata?.annotations?.[TEMPLATE_ANNOTATIONS.gpuType] ??
+								template.metadata?.labels?.[TEMPLATE_LABELS.gpuType]
+						)
+					)
+				]
+					.filter((card) => card !== undefined)
+					.sort()
+			: []
+	);
 
 	let selection: Selection = $state({
 		workload: '',
@@ -153,7 +175,7 @@
 				.map((item) => nodeCapacity(item.object as unknown as NodeObject));
 		} catch (error) {
 			// Without the nodes there is nothing to compare against; the dialog works on.
-			console.warn('Failed to list nodes for the capacity check:', error);
+			console.warn('Failed to list the nodes:', error);
 			nodes = [];
 		}
 	}
@@ -163,7 +185,8 @@
 		templatesLoading = true;
 		templatesError = undefined;
 		try {
-			const items = await listTemplates();
+			// The nodes decide which templates are offered, so the first choice waits for both.
+			const [items] = await Promise.all([listTemplates(), loadNodes()]);
 			if (token !== loadToken) return;
 			templates = items;
 			selection = defaultSelection(dict);
@@ -193,7 +216,6 @@
 				routing: 'false'
 			};
 			loadTemplates();
-			loadNodes();
 		});
 	});
 
@@ -300,6 +322,16 @@
 				<Alert.Title>Could not list the deployment templates</Alert.Title>
 				<Alert.Description>{templatesError}</Alert.Description>
 			</Alert.Root>
+		{:else if otherCards.length > 0}
+			<Empty.Root>
+				<Empty.Header>
+					<Empty.Media variant="icon"><TriangleAlertIcon /></Empty.Media>
+					<Empty.Title>No template for the GPUs of this cluster</Empty.Title>
+					<Empty.Description>
+						The templates of this model are for {otherCards.join(', ')}, which no node carries.
+					</Empty.Description>
+				</Empty.Header>
+			</Empty.Root>
 		{:else if workloads.length === 0}
 			<Empty.Root>
 				<Empty.Header>
