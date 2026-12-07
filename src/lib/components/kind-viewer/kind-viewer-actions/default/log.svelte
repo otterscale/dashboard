@@ -25,6 +25,7 @@
 	import { Spinner } from '$lib/components/ui/spinner';
 	import { Toggle } from '$lib/components/ui/toggle';
 	import * as Tooltip from '$lib/components/ui/tooltip';
+	import { m } from '$lib/messages';
 	import { cn } from '$lib/utils';
 
 	import { ACTION_DIALOG_CONTENT_CLASS, ACTION_DIALOG_CONTENT_FULLSCREEN_CLASS } from './constants';
@@ -56,10 +57,12 @@
 	const showsPodPicker = $derived(kind !== 'Pod' && resolver.associatedPods.length > 1);
 	const streamStatus = $derived(viewer?.getStreamStatus() ?? 'streaming');
 	const following = $derived(streamStatus === 'streaming');
-	const followLabel = $derived(following ? 'Pause streaming' : 'Resume streaming');
+	const followLabel = $derived(
+		following ? m.tooltip_pause_streaming() : m.tooltip_resume_streaming()
+	);
 	const followTooltip = $derived(
 		streamStatus === 'disconnected'
-			? `Disconnected: ${viewer?.getStreamError()} — click to resume`
+			? m.tooltip_stream_disconnected({ error: viewer?.getStreamError() ?? '' })
 			: followLabel
 	);
 
@@ -255,7 +258,7 @@
 								</Toggle>
 							{/snippet}
 						</Tooltip.Trigger>
-						<Tooltip.Content>Show logs from the previous container instance</Tooltip.Content>
+						<Tooltip.Content>{m.tooltip_previous_container_logs()}</Tooltip.Content>
 					</Tooltip.Root>
 					<Tooltip.Root ignoreNonKeyboardFocus>
 						<Tooltip.Trigger>
@@ -272,7 +275,7 @@
 								</Toggle>
 							{/snippet}
 						</Tooltip.Trigger>
-						<Tooltip.Content>Wrap long lines</Tooltip.Content>
+						<Tooltip.Content>{m.tooltip_wrap_long_lines()}</Tooltip.Content>
 					</Tooltip.Root>
 					<Tooltip.Root ignoreNonKeyboardFocus>
 						<Tooltip.Trigger>
@@ -294,7 +297,7 @@
 							{/snippet}
 						</Tooltip.Trigger>
 						<Tooltip.Content>
-							{viewer?.isCopied() ? 'Copied!' : 'Copy logs to clipboard'}
+							{viewer?.isCopied() ? m.tooltip_copied() : m.tooltip_copy_logs()}
 						</Tooltip.Content>
 					</Tooltip.Root>
 					<Tooltip.Root ignoreNonKeyboardFocus>
@@ -316,7 +319,7 @@
 								</Button>
 							{/snippet}
 						</Tooltip.Trigger>
-						<Tooltip.Content>Download full log file</Tooltip.Content>
+						<Tooltip.Content>{m.tooltip_download_full_log()}</Tooltip.Content>
 					</Tooltip.Root>
 					<Tooltip.Root ignoreNonKeyboardFocus>
 						<Tooltip.Trigger>
@@ -333,7 +336,7 @@
 								</Button>
 							{/snippet}
 						</Tooltip.Trigger>
-						<Tooltip.Content>Restart the log stream</Tooltip.Content>
+						<Tooltip.Content>{m.tooltip_restart_log_stream()}</Tooltip.Content>
 					</Tooltip.Root>
 					<Tooltip.Root ignoreNonKeyboardFocus>
 						<Tooltip.Trigger>
@@ -353,7 +356,9 @@
 								</Button>
 							{/snippet}
 						</Tooltip.Trigger>
-						<Tooltip.Content>{fullscreen ? 'Exit fullscreen' : 'Fullscreen'}</Tooltip.Content>
+						<Tooltip.Content
+							>{fullscreen ? m.tooltip_exit_fullscreen() : m.tooltip_fullscreen()}</Tooltip.Content
+						>
 					</Tooltip.Root>
 				</div>
 			</div>

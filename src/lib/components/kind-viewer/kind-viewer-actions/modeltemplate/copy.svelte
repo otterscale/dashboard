@@ -15,6 +15,7 @@
 	import { stringify } from 'yaml';
 
 	import Form from '$lib/components/dynamic-form/form.svelte';
+	import { copiedMetadata } from '$lib/components/kind-viewer/kind-viewer-grid-layouts/modeltemplate/contract';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import * as Item from '$lib/components/ui/item';
@@ -148,8 +149,7 @@
 					} as UiSchemaRoot}
 					initialValue={{
 						namespace,
-						labels: lodash.get(object, ['metadata', 'labels'], {}),
-						annotations: lodash.get(object, ['metadata', 'annotations'], {})
+						...copiedMetadata(object)
 					} as FormValue}
 					handleSubmit={{
 						posthook: () => {

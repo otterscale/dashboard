@@ -1,3 +1,5 @@
+import { TEMPLATE_ANNOTATIONS, TEMPLATE_LABELS } from './contract';
+
 export type ModelTemplateObject = {
 	metadata?: {
 		name?: string;
@@ -14,6 +16,14 @@ export type ModelTemplateObject = {
 				resources?: {
 					requests?: Record<string, string | number>;
 					limits?: Record<string, string | number>;
+				};
+			}[];
+			volumes?: {
+				name?: string;
+				ephemeral?: {
+					volumeClaimTemplate?: {
+						spec?: { resources?: { requests?: { storage?: string | number } } };
+					};
 				};
 			}[];
 		};
@@ -82,21 +92,21 @@ function annotationNumber(object: ModelTemplateObject, key: string): number | nu
 function readDetails(object: ModelTemplateObject): TemplateDetails {
 	const annotations = object.metadata?.annotations ?? {};
 	return {
-		maxModelLen: annotationNumber(object, 'template.phison.com/max-model-len'),
-		concurrency: annotationNumber(object, 'template.phison.com/concurrency'),
-		provisional: annotations['template.phison.com/provisional'] === 'true',
-		vllmVersion: annotations['template.phison.com/vllm-version']?.trim() || null,
-		tensorParallelSize: annotationNumber(object, 'template.phison.com/tensor-parallel-size'),
-		gpuUsage: annotations['template.phison.com/gpu-usage']?.trim() || null,
-		gpuKvCacheGibibytes: annotationNumber(object, 'template.phison.com/gpu-kv-cache-gibibytes'),
-		kvOffloadCpuGibibytes: annotationNumber(object, 'template.phison.com/kv-offload-cpu-gibibytes'),
+		maxModelLen: annotationNumber(object, TEMPLATE_ANNOTATIONS.maxModelLen),
+		concurrency: annotationNumber(object, TEMPLATE_ANNOTATIONS.concurrency),
+		provisional: annotations[TEMPLATE_ANNOTATIONS.provisional] === 'true',
+		vllmVersion: annotations[TEMPLATE_ANNOTATIONS.vllmVersion]?.trim() || null,
+		tensorParallelSize: annotationNumber(object, TEMPLATE_ANNOTATIONS.tensorParallelSize),
+		gpuUsage: annotations[TEMPLATE_ANNOTATIONS.gpuUsage]?.trim() || null,
+		gpuKvCacheGibibytes: annotationNumber(object, TEMPLATE_ANNOTATIONS.gpuKvCacheGibibytes),
+		kvOffloadCpuGibibytes: annotationNumber(object, TEMPLATE_ANNOTATIONS.kvOffloadCpuGibibytes),
 		kvOffloadStorageDefaultGibibytes: annotationNumber(
 			object,
-			'template.phison.com/kv-offload-storage-default-gibibytes'
+			TEMPLATE_ANNOTATIONS.kvOffloadStorageDefaultGibibytes
 		),
 		kvOffloadStorageMinimumGibibytes: annotationNumber(
 			object,
-			'template.phison.com/kv-offload-storage-minimum-gibibytes'
+			TEMPLATE_ANNOTATIONS.kvOffloadStorageMinimumGibibytes
 		)
 	};
 }
@@ -105,12 +115,13 @@ export function buildTemplateDict(templates: ModelTemplateObject[]): TemplateDic
 	const dict: TemplateDict = {};
 	for (const object of templates) {
 		const labels = object.metadata?.labels ?? {};
-		const workload = labels['template.phison.com/workload'];
-		const gpu = labels['template.phison.com/gpu-type'];
-		const gpus = labels['template.phison.com/gpus-per-replica'];
-		const replicas = labels['template.phison.com/replicas'];
-		const kvOffload = labels['template.phison.com/kv-cache-offload'];
-		const routing = labels['template.phison.com/precise-prefix-cache-routing'] ?? 'false';
+		const workload = labels[TEMPLATE_LABELS.workload];
+		const gpu = labels[TEMPLATE_LABELS.gpuType];
+		const gpus = labels[TEMPLATE_LABELS.gpusPerReplica];
+		// Replicas are chosen when deploying; the label only says what the template was measured at.
+		const replicas = labels[TEMPLATE_LABELS.replicas] ?? String(object.spec?.replicas ?? 1);
+		const kvOffload = labels[TEMPLATE_LABELS.kvCacheOffload];
+		const routing = labels[TEMPLATE_LABELS.precisePrefixCacheRouting] ?? 'false';
 		if (!workload || !gpu || !gpus || !replicas || !kvOffload) continue;
 		const template: ModelTemplate = {
 			name: object.metadata?.name ?? '',
@@ -138,9 +149,16 @@ export function buildTemplateDict(templates: ModelTemplateObject[]): TemplateDic
 	return dict;
 }
 
-const WORKLOAD_ORDER = ['retrieval', 'document', 'agent'];
-
+/**
+ * Copy for the workloads the templates are known to publish. The workload set
+ * is the template repository's to change, so a workload missing here still
+ * shows, under a label made from its name and without a description.
+ */
 const WORKLOAD_INFO: Record<string, { label: string; description: string }> = {
+	chat: {
+		label: 'Chat',
+		description: 'Short chat and tool-calling conversations, many at a time.'
+	},
 	retrieval: {
 		label: 'Retrieval',
 		description: 'RAG chat: short prompts over retrieved chunks, many concurrent users.'
@@ -152,30 +170,52 @@ const WORKLOAD_INFO: Record<string, { label: string; description: string }> = {
 	agent: {
 		label: 'Agent',
 		description: 'Long tool-using sessions with a large accumulated context.'
+	},
+	'coding-agent': {
+		label: 'Coding agent',
+		description: 'Coding agent sessions that carry a large part of a codebase.'
+	},
+	uncapped: {
+		label: 'Uncapped',
+		description: "The model's whole native context, for the longest sessions."
 	}
 };
 
 export function workloadLabel(workload: string): string {
-	return WORKLOAD_INFO[workload]?.label ?? workload.charAt(0).toUpperCase() + workload.slice(1);
+	const known = WORKLOAD_INFO[workload]?.label;
+	if (known) return known;
+	const words = workload.replace(/[-_]+/g, ' ').trim();
+	return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 export function workloadDescription(workload: string): string {
 	return WORKLOAD_INFO[workload]?.description ?? '';
 }
 
-function compareWorkloads(a: string, b: string): number {
-	const indexA = WORKLOAD_ORDER.indexOf(a);
-	const indexB = WORKLOAD_ORDER.indexOf(b);
-	if (indexA !== -1 || indexB !== -1) {
-		if (indexA === -1) return 1;
-		if (indexB === -1) return -1;
-		return indexA - indexB;
-	}
-	return a.localeCompare(b);
+/** The distinct context lengths of a workload's templates, shortest first. */
+export function workloadContextLengths(dict: TemplateDict, workload: string): number[] {
+	const lengths = new Set<number>();
+	for (const byGpus of Object.values(dict[workload] ?? {}))
+		for (const byReplicas of Object.values(byGpus))
+			for (const byOffload of Object.values(byReplicas))
+				for (const byRouting of Object.values(byOffload))
+					for (const bucket of Object.values(byRouting))
+						for (const template of bucket)
+							if (template.details.maxModelLen !== null) lengths.add(template.details.maxModelLen);
+	return [...lengths].sort((a, b) => a - b);
 }
 
+/** Workloads by their shortest context length, which the templates state; unknown lengths last. */
 export function workloadOptions(dict: TemplateDict): string[] {
-	return Object.keys(dict).sort(compareWorkloads);
+	const shortest = new Map(
+		Object.keys(dict).map((workload) => [
+			workload,
+			workloadContextLengths(dict, workload)[0] ?? Infinity
+		])
+	);
+	return Object.keys(dict).sort(
+		(a, b) => shortest.get(a)! - shortest.get(b)! || a.localeCompare(b)
+	);
 }
 
 export function gpuOptions(dict: TemplateDict, workload: string): string[] {
@@ -198,7 +238,7 @@ export function parseGpuAmount(
 	if (!trimmed) return null;
 	const word = WORD_FRACTIONS[trimmed];
 	if (word) return word;
-	const match = trimmed.match(/^(\d+)(?:(?:of|\/)(\d+))?$/);
+	const match = trimmed.match(/^(\d+)(?:(?:-?of-?|\/)(\d+))?$/);
 	if (!match) return null;
 	const numerator = Number(match[1]);
 	const denominator = Number(match[2] ?? 1);
@@ -237,7 +277,7 @@ export function gpuProductLabel(dict: TemplateDict, workload: string, gpu: strin
 				for (const bucket of Object.values(byRouting))
 					for (const template of bucket) {
 						const product =
-							template.object.metadata?.annotations?.['template.phison.com/gpu-type']?.trim();
+							template.object.metadata?.annotations?.[TEMPLATE_ANNOTATIONS.gpuType]?.trim();
 						if (product) return product;
 					}
 	return gpu;
@@ -247,14 +287,46 @@ export function gpusOptions(dict: TemplateDict, workload: string, gpu: string): 
 	return Object.keys(dict[workload]?.[gpu] ?? {}).sort(compareGpuAmounts);
 }
 
-export function replicasOptions(
+/** The GPUs the replicas of one deployment may take together: one node's worth. */
+export const REPLICA_GPU_BUDGET = 8;
+
+/** The most replicas one deployment offers, however small its GPU share. */
+export const MAX_REPLICAS = 8;
+
+/**
+ * Replica counts for a GPU share: 1 up to the budget divided by the share, rounded down so
+ * the replicas never take more than the budget, and at most MAX_REPLICAS. A share larger than
+ * the budget still offers one replica. Throughput grows by adding replicas of the measured
+ * shape, not by a larger one.
+ */
+export function replicaCountOptions(gpus: string): string[] {
+	if (!gpus.trim()) return [];
+	const parsed = parseGpuAmount(gpus);
+	const value = gpuAmountValue(gpus);
+	const fit = parsed
+		? Math.floor((REPLICA_GPU_BUDGET * parsed.denominator) / parsed.numerator)
+		: value !== null && value > 0
+			? Math.floor(REPLICA_GPU_BUDGET / value + 1e-9)
+			: 1;
+	const max = Math.min(MAX_REPLICAS, Math.max(1, fit));
+	return Array.from({ length: max }, (_, index) => String(index + 1));
+}
+
+/**
+ * The replicas bucket a template is taken from: the one measured at the chosen count if
+ * there is one, otherwise the smallest.
+ */
+function templateReplicas(
 	dict: TemplateDict,
 	workload: string,
 	gpu: string,
-	gpus: string
-): string[] {
-	return Object.keys(dict[workload]?.[gpu]?.[gpus] ?? {}).sort(
-		(a, b) => Number(a) - Number(b) || a.localeCompare(b)
+	gpus: string,
+	replicas: string
+): string {
+	const byReplicas = dict[workload]?.[gpu]?.[gpus] ?? {};
+	if (byReplicas[replicas]) return replicas;
+	return (
+		Object.keys(byReplicas).sort((a, b) => Number(a) - Number(b) || a.localeCompare(b))[0] ?? ''
 	);
 }
 
@@ -265,7 +337,8 @@ export function kvOffloadOptions(
 	gpus: string,
 	replicas: string
 ): string[] {
-	return Object.keys(dict[workload]?.[gpu]?.[gpus]?.[replicas] ?? {}).sort();
+	const measured = templateReplicas(dict, workload, gpu, gpus, replicas);
+	return Object.keys(dict[workload]?.[gpu]?.[gpus]?.[measured] ?? {}).sort();
 }
 
 export function routingOptions(
@@ -276,13 +349,21 @@ export function routingOptions(
 	replicas: string,
 	kvOffload: string
 ): string[] {
-	return Object.keys(dict[workload]?.[gpu]?.[gpus]?.[replicas]?.[kvOffload] ?? {}).sort();
+	const measured = templateReplicas(dict, workload, gpu, gpus, replicas);
+	return Object.keys(dict[workload]?.[gpu]?.[gpus]?.[measured]?.[kvOffload] ?? {}).sort();
 }
 
 export function pickTemplate(dict: TemplateDict, selection: Selection): ModelTemplate | undefined {
-	return dict[selection.workload]?.[selection.gpu]?.[selection.gpus]?.[selection.replicas]?.[
-		selection.kvOffload
-	]?.[selection.routing]?.[0];
+	const { workload, gpu, gpus, replicas, kvOffload, routing } = selection;
+	const measured = templateReplicas(dict, workload, gpu, gpus, replicas);
+	return dict[workload]?.[gpu]?.[gpus]?.[measured]?.[kvOffload]?.[routing]?.[0];
+}
+
+/** The template with the chosen replica count; the template itself is left untouched. */
+export function withReplicas<T extends ModelTemplateObject>(object: T, replicas: string): T {
+	const count = Number(replicas);
+	if (!Number.isInteger(count) || count < 1) return object;
+	return { ...object, spec: { ...object.spec, replicas: count } };
 }
 
 export function coerceSelection(dict: TemplateDict, selection: Selection): Selection {
@@ -294,7 +375,7 @@ export function coerceSelection(dict: TemplateDict, selection: Selection): Selec
 	const gpu = gpuList.includes(selection.gpu) ? selection.gpu : (gpuList[0] ?? '');
 	const gpusList = gpusOptions(dict, workload, gpu);
 	const gpus = gpusList.includes(selection.gpus) ? selection.gpus : (gpusList[0] ?? '');
-	const replicasList = replicasOptions(dict, workload, gpu, gpus);
+	const replicasList = replicaCountOptions(gpus);
 	const replicas = replicasList.includes(selection.replicas)
 		? selection.replicas
 		: (replicasList[0] ?? '');
@@ -340,12 +421,12 @@ export function describeEntry(object: ModelTemplateObject): EntrySummary {
 		name,
 		namespace: object.metadata?.namespace ?? '',
 		modelName:
-			annotations['template.phison.com/model-name']?.trim() ||
+			annotations[TEMPLATE_ANNOTATIONS.modelName]?.trim() ||
 			object.spec?.model?.name?.trim() ||
 			name,
-		vendor: annotations['template.phison.com/vendor']?.trim() || null,
+		vendor: annotations[TEMPLATE_ANNOTATIONS.vendor]?.trim() || null,
 		modelUri: object.spec?.model?.uri?.trim() || null,
-		description: annotations['template.phison.com/description']?.trim() || null
+		description: annotations[TEMPLATE_ANNOTATIONS.description]?.trim() || null
 	};
 }
 
@@ -356,6 +437,8 @@ export interface TemplateResources {
 	gpu: string | null;
 	/** The VRAM total, e.g. "95.6 GiB", from the gpu-usage annotation. */
 	vram: string | null;
+	/** The ephemeral volumes' storage, e.g. "2670Gi": the KV cache offload disk. */
+	disk: string | null;
 }
 
 export function templateResources(object: ModelTemplateObject): TemplateResources {
@@ -367,7 +450,7 @@ export function templateResources(object: ModelTemplateObject): TemplateResource
 		const raw = requests[key] ?? limits[key];
 		return raw === undefined ? null : String(raw);
 	};
-	const usage = object.metadata?.annotations?.['template.phison.com/gpu-usage']?.trim();
+	const usage = object.metadata?.annotations?.[TEMPLATE_ANNOTATIONS.gpuUsage]?.trim();
 	let gpu: string | null = null;
 	let vram: string | null = null;
 	if (usage) {
@@ -379,10 +462,198 @@ export function templateResources(object: ModelTemplateObject): TemplateResource
 			gpu = usage;
 		}
 	}
+	const storage = (object.spec?.template?.volumes ?? [])
+		.map((volume) => volume.ephemeral?.volumeClaimTemplate?.spec?.resources?.requests?.storage)
+		.filter((value) => value !== undefined)
+		.map(String);
+	const offloadStorage = annotationNumber(
+		object,
+		TEMPLATE_ANNOTATIONS.kvOffloadStorageDefaultGibibytes
+	);
+	let disk: string | null = null;
+	if (storage.length === 1) disk = storage[0];
+	else if (storage.length > 1) {
+		const bytes = storage.map(parseQuantity);
+		disk = bytes.every((value) => value !== null)
+			? formatBytes((bytes as number[]).reduce((sum, value) => sum + value, 0))
+			: storage.join(' + ');
+	} else if (offloadStorage !== null) disk = `${offloadStorage}Gi`;
 	return {
 		cpu: read('cpu'),
 		memory: read('memory'),
 		gpu,
-		vram
+		vram,
+		disk
 	};
+}
+
+const QUANTITY_FACTORS: Record<string, number> = {
+	'': 1,
+	m: 1e-3,
+	k: 1e3,
+	M: 1e6,
+	G: 1e9,
+	T: 1e12,
+	P: 1e15,
+	Ki: 2 ** 10,
+	Mi: 2 ** 20,
+	Gi: 2 ** 30,
+	Ti: 2 ** 40,
+	Pi: 2 ** 50
+};
+
+/** A Kubernetes quantity ("86m", "907Gi") or a size ("537.2 GiB") as a plain number. */
+export function parseQuantity(raw: string | number | null | undefined): number | null {
+	if (raw === null || raw === undefined) return null;
+	const match = String(raw)
+		.trim()
+		.match(/^(\d+(?:\.\d+)?|\.\d+)\s*([a-zA-Z]*)$/);
+	if (!match) return null;
+	const unit = match[2].endsWith('iB') ? match[2].slice(0, -1) : match[2];
+	const factor = QUANTITY_FACTORS[unit];
+	return factor === undefined ? null : Number(match[1]) * factor;
+}
+
+function trimmed(value: number, digits: number): string {
+	return String(Number(value.toFixed(digits)));
+}
+
+/** Bytes in GiB (TiB from 10 TiB, MiB under 1 GiB), as the templates write VRAM. */
+export function formatBytes(bytes: number): string {
+	const gibibytes = bytes / 2 ** 30;
+	if (gibibytes >= 10 * 1024) return `${trimmed(gibibytes / 1024, 1)} TiB`;
+	if (gibibytes >= 1) return `${trimmed(gibibytes, 1)} GiB`;
+	return `${trimmed(bytes / 2 ** 20, 1)} MiB`;
+}
+
+/** CPU in millicores below one core, in cores from one core up. */
+export function formatCores(cores: number): string {
+	const rounded = Number(cores.toFixed(3));
+	if (rounded < 1) return `${Math.round(rounded * 1000)}m`;
+	return `${trimmed(rounded, 2)} ${rounded === 1 ? 'core' : 'cores'}`;
+}
+
+export interface ResourceFigure {
+	/** All replicas together. */
+	total: string;
+	/** One replica. */
+	perReplica: string;
+}
+
+export interface TemplateFootprint {
+	vram: ResourceFigure | null;
+	cpu: ResourceFigure | null;
+	disk: ResourceFigure | null;
+	/** One replica's GPU share, e.g. "2 GPUs". */
+	gpu: string | null;
+}
+
+function scaled(
+	perReplica: string | null,
+	replicas: number,
+	format: (value: number) => string
+): ResourceFigure | null {
+	if (perReplica === null) return null;
+	const value = parseQuantity(perReplica);
+	if (value === null) return { total: perReplica, perReplica };
+	return { total: format(value * replicas), perReplica: format(value) };
+}
+
+/** What a deployment of a template takes, for one replica and for all of them. */
+export function templateFootprint(
+	object: ModelTemplateObject,
+	replicas: number
+): TemplateFootprint {
+	const resources = templateResources(object);
+	const count = Number.isInteger(replicas) && replicas > 0 ? replicas : 1;
+	return {
+		vram: scaled(resources.vram, count, formatBytes),
+		cpu: scaled(resources.cpu, count, formatCores),
+		disk: scaled(resources.disk, count, formatBytes),
+		gpu: resources.gpu
+	};
+}
+
+/** The node label carrying the GPU product, in the form of the template's gpu-type label. */
+export const NODE_GPU_PRODUCT_LABEL = 'nvidia.com/gpu.product';
+
+/** TopoLVM writes each device class's free space to the node as capacity.topolvm.io/<class>. */
+const TOPOLVM_CAPACITY_PREFIX = 'capacity.topolvm.io/';
+
+export type NodeObject = {
+	metadata?: {
+		name?: string;
+		labels?: Record<string, string>;
+		annotations?: Record<string, string>;
+	};
+	status?: { allocatable?: Record<string, string> };
+};
+
+export interface NodeCapacity {
+	name: string;
+	gpuType: string | null;
+	/** Allocatable memory in bytes. */
+	memory: number | null;
+	/** The most free space of one TopoLVM device class, in bytes. */
+	disk: number | null;
+}
+
+export function nodeCapacity(node: NodeObject): NodeCapacity {
+	const free = Object.entries(node.metadata?.annotations ?? {})
+		.filter(([key]) => key.startsWith(TOPOLVM_CAPACITY_PREFIX))
+		.map(([, value]) => parseQuantity(value))
+		.filter((value) => value !== null);
+	return {
+		name: node.metadata?.name ?? '',
+		gpuType: node.metadata?.labels?.[NODE_GPU_PRODUCT_LABEL] ?? null,
+		memory: parseQuantity(node.status?.allocatable?.memory),
+		disk: free.length > 0 ? Math.max(...free) : null
+	};
+}
+
+export interface CapacityShortfall {
+	resource: 'memory' | 'disk';
+	/** "replica": one replica is larger than the largest node; "total": the replicas together outgrow the nodes. */
+	scope: 'replica' | 'total';
+	required: string;
+	available: string;
+}
+
+/**
+ * Where a deployment of a template would not fit the nodes with its GPU type (all nodes when
+ * none carries the GPU label): memory and KV cache disk, per replica against the largest node
+ * and in total against all of them. Capacity is what the nodes offer, before other workloads.
+ */
+export function capacityShortfalls(
+	template: ModelTemplate,
+	replicas: number,
+	nodes: NodeCapacity[]
+): CapacityShortfall[] {
+	const matching = nodes.filter((node) => node.gpuType === template.gpu);
+	const candidates = matching.length > 0 ? matching : nodes;
+	const resources = templateResources(template.object);
+	const count = Number.isInteger(replicas) && replicas > 0 ? replicas : 1;
+	const shortfalls: CapacityShortfall[] = [];
+	for (const resource of ['memory', 'disk'] as const) {
+		const perReplica = parseQuantity(resources[resource]);
+		const sizes = candidates.map((node) => node[resource]).filter((size) => size !== null);
+		if (perReplica === null || sizes.length === 0) continue;
+		const largest = Math.max(...sizes);
+		const sum = sizes.reduce((total, size) => total + size, 0);
+		if (perReplica > largest)
+			shortfalls.push({
+				resource,
+				scope: 'replica',
+				required: formatBytes(perReplica),
+				available: formatBytes(largest)
+			});
+		else if (perReplica * count > sum)
+			shortfalls.push({
+				resource,
+				scope: 'total',
+				required: formatBytes(perReplica * count),
+				available: formatBytes(sum)
+			});
+	}
+	return shortfalls;
 }
