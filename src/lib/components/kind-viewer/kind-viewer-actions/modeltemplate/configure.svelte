@@ -321,7 +321,7 @@
 						onValueChange={(value) => update({ workload: value })}
 					>
 						<Select.Trigger id="workload" class="w-full">
-							{workloadLabel(selection.workload)}
+							<span class="truncate">{workloadLabel(selection.workload)}</span>
 						</Select.Trigger>
 						<Select.Content>
 							{#each workloads as workload (workload)}
@@ -343,7 +343,9 @@
 							onValueChange={(value) => update({ gpu: value })}
 						>
 							<Select.Trigger id="gpu-type" class="w-full">
-								{gpuProductLabel(dict, selection.workload, selection.gpu)}
+								<span class="truncate"
+									>{gpuProductLabel(dict, selection.workload, selection.gpu)}</span
+								>
 							</Select.Trigger>
 							<Select.Content>
 								{#each gpus as gpu (gpu)}
@@ -361,7 +363,9 @@
 							onValueChange={(value) => update({ replicas: value })}
 						>
 							<Select.Trigger id="replica-count" class="w-full">
-								{selection.replicas ? replicaLabel(selection.replicas) : '–'}
+								<span class="truncate"
+									>{selection.replicas ? replicaLabel(selection.replicas) : '–'}</span
+								>
 							</Select.Trigger>
 							<Select.Content>
 								{#each replicaCounts as count (count)}
