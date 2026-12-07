@@ -17,6 +17,7 @@
 	import * as Item from '$lib/components/ui/item';
 	import * as Tooltip from '$lib/components/ui/tooltip';
 	import { UseClipboard } from '$lib/hooks/use-clipboard.svelte';
+	import { m } from '$lib/messages';
 
 	import { ACTION_DIALOG_CONTENT_CLASS, ACTION_DIALOG_CONTENT_FULLSCREEN_CLASS } from './constants';
 
@@ -109,7 +110,7 @@
 								</Button>
 							{/snippet}
 						</Tooltip.Trigger>
-						<Tooltip.Content>YAML view</Tooltip.Content>
+						<Tooltip.Content>{m.tooltip_yaml_view()}</Tooltip.Content>
 					</Tooltip.Root>
 					<Tooltip.Root ignoreNonKeyboardFocus>
 						<Tooltip.Trigger>
@@ -126,7 +127,7 @@
 								</Button>
 							{/snippet}
 						</Tooltip.Trigger>
-						<Tooltip.Content>JSON view</Tooltip.Content>
+						<Tooltip.Content>{m.tooltip_json_view()}</Tooltip.Content>
 					</Tooltip.Root>
 					<Tooltip.Root ignoreNonKeyboardFocus>
 						<Tooltip.Trigger>
@@ -146,7 +147,11 @@
 								</Button>
 							{/snippet}
 						</Tooltip.Trigger>
-						<Tooltip.Content>{clipboard.copied ? 'Copied!' : 'Copy to clipboard'}</Tooltip.Content>
+						<Tooltip.Content
+							>{clipboard.copied
+								? m.tooltip_copied()
+								: m.tooltip_copy_to_clipboard()}</Tooltip.Content
+						>
 					</Tooltip.Root>
 					<Tooltip.Root ignoreNonKeyboardFocus>
 						<Tooltip.Trigger>
@@ -162,7 +167,11 @@
 								</Button>
 							{/snippet}
 						</Tooltip.Trigger>
-						<Tooltip.Content>Download as {mode === 'yaml' ? 'YAML' : 'JSON'}</Tooltip.Content>
+						<Tooltip.Content
+							>{m.tooltip_download_as({
+								format: mode === 'yaml' ? 'YAML' : 'JSON'
+							})}</Tooltip.Content
+						>
 					</Tooltip.Root>
 					<Tooltip.Root ignoreNonKeyboardFocus>
 						<Tooltip.Trigger>
@@ -182,7 +191,9 @@
 								</Button>
 							{/snippet}
 						</Tooltip.Trigger>
-						<Tooltip.Content>{fullscreen ? 'Exit fullscreen' : 'Fullscreen'}</Tooltip.Content>
+						<Tooltip.Content
+							>{fullscreen ? m.tooltip_exit_fullscreen() : m.tooltip_fullscreen()}</Tooltip.Content
+						>
 					</Tooltip.Root>
 				</div>
 			</div>

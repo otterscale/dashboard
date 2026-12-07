@@ -3,10 +3,12 @@
 	import LayersIcon from '@lucide/svelte/icons/layers';
 	import SquareTerminalIcon from '@lucide/svelte/icons/square-terminal';
 	import type { Component } from 'svelte';
+	import { SvelteMap } from 'svelte/reactivity';
 
 	import { page } from '$app/state';
 	import * as Collapsible from '$lib/components/ui/collapsible';
 	import * as Sidebar from '$lib/components/ui/sidebar';
+	import { useSidebar } from '$lib/components/ui/sidebar';
 	import * as Tabs from '$lib/components/ui/tabs';
 
 	type NavItem = {
@@ -33,6 +35,8 @@
 		kubernetesItems: NavItem[];
 	} = $props();
 
+	const sidebar = useSidebar();
+
 	const currentUrl = $derived(page.url.pathname + page.url.search);
 
 	// Items without a query string point at a dedicated page, so match on the
@@ -48,6 +52,28 @@
 		return items.some(
 			(item) => matchesUrl(item.url) || item.items?.some((subItem) => matchesUrl(subItem.url))
 		);
+	}
+
+	// Groups the user opened or closed by hand, by title. A group without an entry
+	// follows the current page.
+	const toggledGroups = new SvelteMap<string, boolean>();
+
+	function isGroupOpen(item: NavItem): boolean {
+		return (
+			toggledGroups.get(item.title) ??
+			(item.isActive || (item.items?.some((subItem) => matchesUrl(subItem.url)) ?? false))
+		);
+	}
+
+	// The icon rail hides every sub-menu, so a click on a group there would toggle
+	// something nobody can see. Expand the sidebar and show that group instead.
+	function setGroupOpen(item: NavItem, open: boolean) {
+		if (sidebar.state === 'collapsed' && !sidebar.isMobile) {
+			sidebar.setOpen(true);
+			toggledGroups.set(item.title, true);
+			return;
+		}
+		toggledGroups.set(item.title, open);
 	}
 
 	let activeIndex = $state(0);
@@ -90,7 +116,7 @@
 		{#each currentView.items as item (item.title)}
 			{#if item.items && item.items.length > 0}
 				<Collapsible.Root
-					open={item.isActive || item.items.some((subItem) => matchesUrl(subItem.url))}
+					bind:open={() => isGroupOpen(item), (open) => setGroupOpen(item, open)}
 					class="group/collapsible"
 				>
 					{#snippet child({ props })}

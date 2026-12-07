@@ -20,6 +20,7 @@
 	import { Progress } from '$lib/components/ui/progress/index.js';
 	import * as Tabs from '$lib/components/ui/tabs/index.js';
 	import * as Tooltip from '$lib/components/ui/tooltip';
+	import { m } from '$lib/messages';
 
 	let {
 		cluster,
@@ -320,5 +321,5 @@
 			</Tabs.Root>
 		</Dialog.Content>
 	</Dialog.Root>
-	<Tooltip.Content>Create Resource</Tooltip.Content>
+	<Tooltip.Content>{m.tooltip_create_resource()}</Tooltip.Content>
 </Tooltip.Root>

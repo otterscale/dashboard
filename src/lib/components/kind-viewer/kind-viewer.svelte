@@ -27,6 +27,7 @@
 	import * as Empty from '$lib/components/ui/empty/index.js';
 	import { Toggle } from '$lib/components/ui/toggle';
 	import * as Tooltip from '$lib/components/ui/tooltip';
+	import { m } from '$lib/messages';
 
 	import type { ResourceRuleVerbs } from '../api-resources-viewer/types';
 	import type { DataSchemaType, UISchemaType } from '../dynamic-table/utils';
@@ -424,7 +425,7 @@
 									</Toggle>
 								{/snippet}
 							</Tooltip.Trigger>
-							<Tooltip.Content>Toggle Cluster-wide View</Tooltip.Content>
+							<Tooltip.Content>{m.tooltip_toggle_cluster_wide_view()}</Tooltip.Content>
 						</Tooltip.Root>
 					{/if}
 				{/snippet}
@@ -476,7 +477,9 @@
 								</Button>
 							{/snippet}
 						</Tooltip.Trigger>
-						<Tooltip.Content>{isWatching ? 'Watching' : 'Reconnect'}</Tooltip.Content>
+						<Tooltip.Content
+							>{isWatching ? m.tooltip_watching() : m.tooltip_reconnect()}</Tooltip.Content
+						>
 					</Tooltip.Root>
 				{/snippet}
 				{#snippet rowActions({ row })}

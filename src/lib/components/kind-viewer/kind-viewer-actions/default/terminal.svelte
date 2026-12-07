@@ -13,6 +13,7 @@
 	import * as Item from '$lib/components/ui/item';
 	import { Select, SelectContent, SelectItem, SelectTrigger } from '$lib/components/ui/select';
 	import * as Tooltip from '$lib/components/ui/tooltip';
+	import { m } from '$lib/messages';
 
 	import {
 		ACTION_DIALOG_CONTENT_FIT_CLASS,
@@ -101,7 +102,9 @@
 								</Button>
 							{/snippet}
 						</Tooltip.Trigger>
-						<Tooltip.Content>{fullscreen ? 'Exit fullscreen' : 'Fullscreen'}</Tooltip.Content>
+						<Tooltip.Content
+							>{fullscreen ? m.tooltip_exit_fullscreen() : m.tooltip_fullscreen()}</Tooltip.Content
+						>
 					</Tooltip.Root>
 				</div>
 			</div>

@@ -12,6 +12,7 @@
 	import * as Item from '$lib/components/ui/item';
 	import { Spinner } from '$lib/components/ui/spinner/index.js';
 	import * as Tooltip from '$lib/components/ui/tooltip';
+	import { m } from '$lib/messages';
 
 	let {
 		table,
@@ -105,7 +106,7 @@
 					{/snippet}
 				</Dialog.Trigger>
 			</Tooltip.Trigger>
-			<Tooltip.Content>Bulk Delete</Tooltip.Content>
+			<Tooltip.Content>{m.tooltip_bulk_delete()}</Tooltip.Content>
 		</Tooltip.Root>
 		<Dialog.Content class="max-h-[80vh] overflow-auto">
 			<Dialog.Header>
