@@ -28,9 +28,9 @@ export async function GET(event: RequestEvent): Promise<Response> {
 
 	const url = keycloak.createAuthorizationURL(state, codeVerifier, ['openid', 'profile', 'email']);
 
-	// Ask Keycloak to show the login page in the dashboard's language. A language the
-	// user picked on the login page itself still wins: Keycloak remembers that choice
-	// and ranks it above this parameter.
+	// Ask Keycloak to show the login page in the dashboard's language. It outranks the
+	// language Keycloak remembers from an earlier visit; the user can still switch on the
+	// login page itself.
 	const uiLocale = keycloakUiLocale(getLocale());
 	if (uiLocale) url.searchParams.set('ui_locales', uiLocale);
 
