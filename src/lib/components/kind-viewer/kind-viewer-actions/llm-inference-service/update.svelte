@@ -88,8 +88,13 @@
 	}
 
 	type Placement = { type?: string; node?: string };
-	// eslint-disable-next-line @typescript-eslint/no-explicit-any
-	type Pod = Record<string, any>;
+	type Pod = {
+		metadata?: {
+			labels?: Record<string, string>;
+			annotations?: Record<string, string>;
+			deletionTimestamp?: string;
+		};
+	};
 
 	async function fetchPods(): Promise<Pod[]> {
 		try {
