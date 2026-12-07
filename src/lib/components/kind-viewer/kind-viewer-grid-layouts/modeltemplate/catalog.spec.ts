@@ -2,20 +2,30 @@ import { describe, expect, it } from 'vitest';
 
 import {
 	buildTemplateDict,
+	capacityShortfalls,
 	coerceSelection,
 	defaultSelection,
 	describeEntry,
+	formatBytes,
+	formatCores,
 	gpuAmountLabel,
 	gpuOptions,
 	gpuProductLabel,
 	gpusOptions,
 	kvOffloadOptions,
 	type ModelTemplateObject,
+	nodeCapacity,
 	parseGpuAmount,
+	parseQuantity,
 	pickTemplate,
-	replicasOptions,
+	replicaCountOptions,
 	routingOptions,
+	templateFootprint,
 	templateResources,
+	withReplicas,
+	workloadContextLengths,
+	workloadDescription,
+	workloadLabel,
 	workloadOptions
 } from './catalog';
 
@@ -97,7 +107,7 @@ describe('buildTemplateDict', () => {
 		expect(workloadOptions(dict)).toEqual(['retrieval', 'document', 'agent']);
 		expect(gpuOptions(dict, 'agent')).toEqual([GPU]);
 		expect(gpusOptions(dict, 'agent', GPU)).toEqual(['1', '2']);
-		expect(replicasOptions(dict, 'agent', GPU, '2')).toEqual(['1']);
+		expect(replicaCountOptions('2')).toEqual(['1', '2', '3', '4']);
 		expect(kvOffloadOptions(dict, 'agent', GPU, '2', '1')).toEqual(['false', 'true']);
 		expect(routingOptions(dict, 'agent', GPU, '2', '1', 'false')).toEqual(['false']);
 		const template = pickTemplate(dict, {
@@ -148,6 +158,39 @@ describe('buildTemplateDict', () => {
 		expect(workloadOptions(dict)).toEqual([]);
 	});
 
+	it('orders workloads it has no copy for by their shortest context length', () => {
+		const withLength = (workload: string, maxModelLen: string | undefined) => {
+			const object = generated({ workload: 'agent', offload: false });
+			object.metadata!.labels!['template.phison.com/workload'] = workload;
+			if (maxModelLen === undefined)
+				delete object.metadata!.annotations!['template.phison.com/max-model-len'];
+			else object.metadata!.annotations!['template.phison.com/max-model-len'] = maxModelLen;
+			return object;
+		};
+		const dict = buildTemplateDict([
+			withLength('uncapped', '1048576'),
+			withLength('coding-agent', '262144'),
+			withLength('chat', '32768'),
+			withLength('agent', '131072'),
+			withLength('unmeasured', undefined)
+		]);
+		expect(workloadOptions(dict)).toEqual([
+			'chat',
+			'agent',
+			'coding-agent',
+			'uncapped',
+			'unmeasured'
+		]);
+		expect(workloadContextLengths(dict, 'uncapped')).toEqual([1048576]);
+		expect(workloadContextLengths(dict, 'unmeasured')).toEqual([]);
+	});
+
+	it('labels a workload it has no copy for from its name', () => {
+		expect(workloadLabel('coding-agent')).toBe('Coding agent');
+		expect(workloadLabel('long_document')).toBe('Long document');
+		expect(workloadDescription('long_document')).toBe('');
+	});
+
 	it('defaults a missing routing label to false', () => {
 		const object = generated({ workload: 'agent', offload: false });
 		delete object.metadata!.labels!['template.phison.com/precise-prefix-cache-routing'];
@@ -173,12 +216,84 @@ describe('buildTemplateDict', () => {
 		]);
 	});
 
-	it('sorts replica counts numerically', () => {
+	it('reads the replicas label from spec.replicas when it is missing', () => {
+		const object = generated({ workload: 'agent', replicas: 2, offload: false });
+		delete object.metadata!.labels!['template.phison.com/replicas'];
+		const dict = buildTemplateDict([object]);
+		expect(Object.keys(dict.agent[GPU]['1'])).toEqual(['2']);
+	});
+});
+
+describe('replicas', () => {
+	it('offers 1 up to 8 GPUs divided by the GPU per replica, rounded down, at most 8', () => {
+		expect(replicaCountOptions('8')).toEqual(['1']);
+		expect(replicaCountOptions('4')).toHaveLength(2);
+		expect(replicaCountOptions('3')).toHaveLength(2);
+		expect(replicaCountOptions('1.5')).toHaveLength(5);
+		expect(replicaCountOptions('1')).toEqual(['1', '2', '3', '4', '5', '6', '7', '8']);
+		expect(replicaCountOptions('3-of-4')).toHaveLength(8);
+		expect(replicaCountOptions('4-of-7')).toHaveLength(8);
+		expect(replicaCountOptions('2-of-5')).toHaveLength(8);
+		expect(replicaCountOptions('one-half')).toHaveLength(8);
+		expect(replicaCountOptions('16')).toEqual(['1']);
+		expect(replicaCountOptions('unknown')).toEqual(['1']);
+		expect(replicaCountOptions('')).toEqual([]);
+	});
+
+	it('takes the template measured at one replica for any replica count', () => {
+		const dict = buildTemplateDict(ALL);
+		const selection = {
+			workload: 'agent',
+			gpu: GPU,
+			gpus: '2',
+			replicas: '3',
+			kvOffload: 'true',
+			routing: 'false'
+		};
+		expect(kvOffloadOptions(dict, 'agent', GPU, '2', '3')).toEqual(['false', 'true']);
+		expect(routingOptions(dict, 'agent', GPU, '2', '3', 'true')).toEqual(['false']);
+		expect(pickTemplate(dict, selection)?.name).toBe('qwen3-8-27b-agent-pro6000-2gpu-1x-offload');
+	});
+
+	it('prefers a template measured at the chosen replica count', () => {
 		const dict = buildTemplateDict([
-			generated({ workload: 'retrieval', gpus: 'one-half', replicas: 10, offload: false }),
-			generated({ workload: 'retrieval', gpus: 'one-half', replicas: 2, offload: false })
+			generated({ workload: 'agent', gpus: '2', replicas: 1, offload: false }),
+			generated({ workload: 'agent', gpus: '2', replicas: 2, offload: false })
 		]);
-		expect(replicasOptions(dict, 'retrieval', GPU, 'one-half')).toEqual(['2', '10']);
+		const pick = (replicas: string) =>
+			pickTemplate(dict, {
+				workload: 'agent',
+				gpu: GPU,
+				gpus: '2',
+				replicas,
+				kvOffload: 'false',
+				routing: 'false'
+			})?.name;
+		expect(pick('2')).toContain('-2x-');
+		expect(pick('3')).toContain('-1x-');
+	});
+
+	it('sets spec.replicas on a copy and leaves the template alone', () => {
+		const template = generated({ workload: 'agent', offload: false });
+		const copy = withReplicas(template, '3');
+		expect(copy.spec?.replicas).toBe(3);
+		expect(template.spec?.replicas).toBe(1);
+		expect(copy.metadata).toBe(template.metadata);
+		expect(withReplicas(template, '')).toBe(template);
+		expect(withReplicas(template, '0')).toBe(template);
+	});
+
+	it('keeps a valid replica count and resets one the GPU share no longer allows', () => {
+		const dict = buildTemplateDict([
+			generated({ workload: 'agent', gpus: '1', offload: false }),
+			generated({ workload: 'document', gpus: '2', offload: false })
+		]);
+		const base = { gpu: GPU, gpus: '', kvOffload: 'false', routing: 'false' };
+		expect(coerceSelection(dict, { ...base, workload: 'agent', replicas: '6' }).replicas).toBe('6');
+		expect(coerceSelection(dict, { ...base, workload: 'document', replicas: '6' })).toMatchObject({
+			gpus: '2',
+			replicas: '1'
+		});
 	});
 });
 
@@ -223,7 +338,7 @@ describe('selection', () => {
 				workload: 'retrieval',
 				gpu: 'b300',
 				gpus: '8',
-				replicas: '4',
+				replicas: '9',
 				kvOffload: 'true',
 				routing: 'true'
 			})
@@ -287,7 +402,7 @@ describe('templateResources', () => {
 					}
 				}
 			})
-		).toEqual({ cpu: '8', memory: '64Gi', gpu: '2 GPUs', vram: '191.2 GiB' });
+		).toEqual({ cpu: '8', memory: '64Gi', gpu: '2 GPUs', vram: '191.2 GiB', disk: null });
 	});
 
 	it('keeps an unsplittable gpu-usage as the GPU share and handles missing values', () => {
@@ -296,13 +411,117 @@ describe('templateResources', () => {
 				metadata: { annotations: { 'template.phison.com/gpu-usage': '1 GPU' } },
 				spec: {}
 			})
-		).toEqual({ cpu: null, memory: null, gpu: '1 GPU', vram: null });
+		).toEqual({ cpu: null, memory: null, gpu: '1 GPU', vram: null, disk: null });
 		expect(templateResources({ spec: {} })).toEqual({
 			cpu: null,
 			memory: null,
 			gpu: null,
-			vram: null
+			vram: null,
+			disk: null
 		});
+	});
+
+	it('reads the disk from the ephemeral volumes, then from the offload annotation', () => {
+		const ephemeral = (storage: string) => ({
+			name: 'memx-ssd',
+			ephemeral: { volumeClaimTemplate: { spec: { resources: { requests: { storage } } } } }
+		});
+		expect(
+			templateResources({
+				spec: { template: { volumes: [{ name: 'sdk' }, ephemeral('2670Gi')] } }
+			}).disk
+		).toBe('2670Gi');
+		expect(
+			templateResources({
+				spec: { template: { volumes: [ephemeral('512Gi'), ephemeral('512Gi')] } }
+			}).disk
+		).toBe('1024 GiB');
+		expect(
+			templateResources({
+				metadata: {
+					annotations: { 'template.phison.com/kv-offload-storage-default-gibibytes': '44' }
+				},
+				spec: {}
+			}).disk
+		).toBe('44Gi');
+	});
+});
+
+describe('templateFootprint', () => {
+	const object: ModelTemplateObject = {
+		metadata: {
+			annotations: { 'template.phison.com/gpu-usage': '2 GPUs, 537.2 GiB VRAM' }
+		},
+		spec: {
+			template: {
+				containers: [{ name: 'main', resources: { requests: { cpu: '86m', memory: '907Gi' } } }],
+				volumes: [
+					{
+						name: 'memx-ssd',
+						ephemeral: {
+							volumeClaimTemplate: { spec: { resources: { requests: { storage: '2670Gi' } } } }
+						}
+					}
+				]
+			}
+		}
+	};
+
+	it('states one replica as the template does', () => {
+		expect(templateFootprint(object, 1)).toEqual({
+			vram: { total: '537.2 GiB', perReplica: '537.2 GiB' },
+			cpu: { total: '86m', perReplica: '86m' },
+			disk: { total: '2670 GiB', perReplica: '2670 GiB' },
+			gpu: '2 GPUs'
+		});
+	});
+
+	it('multiplies by the replica count', () => {
+		expect(templateFootprint(object, 3)).toEqual({
+			vram: { total: '1611.6 GiB', perReplica: '537.2 GiB' },
+			cpu: { total: '258m', perReplica: '86m' },
+			disk: { total: '8010 GiB', perReplica: '2670 GiB' },
+			gpu: '2 GPUs'
+		});
+		expect(templateFootprint(object, 0).cpu?.total).toBe('86m');
+	});
+
+	it('passes through what it cannot parse and leaves out what is missing', () => {
+		expect(
+			templateFootprint(
+				{ metadata: { annotations: { 'template.phison.com/gpu-usage': '1 GPU, lots VRAM' } } },
+				2
+			)
+		).toEqual({
+			vram: { total: 'lots', perReplica: 'lots' },
+			cpu: null,
+			disk: null,
+			gpu: '1 GPU'
+		});
+	});
+});
+
+describe('quantities', () => {
+	it('parses Kubernetes quantities and sizes', () => {
+		expect(parseQuantity('86m')).toBeCloseTo(0.086);
+		expect(parseQuantity('8')).toBe(8);
+		expect(parseQuantity('907Gi')).toBe(907 * 2 ** 30);
+		expect(parseQuantity('537.2 GiB')).toBeCloseTo(537.2 * 2 ** 30);
+		expect(parseQuantity('1G')).toBe(1e9);
+		expect(parseQuantity('lots')).toBeNull();
+		expect(parseQuantity('12Qi')).toBeNull();
+		expect(parseQuantity(undefined)).toBeNull();
+	});
+
+	it('formats cores and bytes', () => {
+		expect(formatCores(8)).toBe('8 cores');
+		expect(formatCores(1)).toBe('1 core');
+		expect(formatCores(0.258)).toBe('258m');
+		expect(formatCores(0.086 * 3)).toBe('258m');
+		expect(formatCores(0.086 * 25)).toBe('2.15 cores');
+		expect(formatBytes(512 * 2 ** 20)).toBe('512 MiB');
+		expect(formatBytes(1074.4 * 2 ** 30)).toBe('1074.4 GiB');
+		expect(formatBytes(12 * 2 ** 40)).toBe('12 TiB');
 	});
 });
 
@@ -311,6 +530,7 @@ describe('GPU amounts', () => {
 		expect(parseGpuAmount('2')).toEqual({ numerator: 2, denominator: 1 });
 		expect(parseGpuAmount('1of3')).toEqual({ numerator: 1, denominator: 3 });
 		expect(parseGpuAmount('1/3')).toEqual({ numerator: 1, denominator: 3 });
+		expect(parseGpuAmount('3-of-4')).toEqual({ numerator: 3, denominator: 4 });
 		expect(parseGpuAmount('one-half')).toEqual({ numerator: 1, denominator: 2 });
 		expect(parseGpuAmount('one-quarter')).toEqual({ numerator: 1, denominator: 4 });
 		expect(parseGpuAmount('0of3')).toBeNull();
@@ -332,7 +552,98 @@ describe('GPU amounts', () => {
 		expect(gpuAmountLabel('one-half')).toBe('1/2');
 		expect(gpuAmountLabel('one-quarter')).toBe('1/4');
 		expect(gpuAmountLabel('1of3')).toBe('1/3');
+		expect(gpuAmountLabel('4-of-7')).toBe('4/7');
 		expect(gpuAmountLabel('2')).toBe('2');
 		expect(gpuAmountLabel('0.5')).toBe('0.5');
+	});
+});
+
+describe('capacity', () => {
+	const GIB = 2 ** 30;
+	const node = (name: string, gpuType: string | undefined, memory: string, disk?: string) =>
+		nodeCapacity({
+			metadata: {
+				name,
+				labels: gpuType ? { 'nvidia.com/gpu.product': gpuType } : {},
+				annotations: disk
+					? { 'capacity.topolvm.io/00default': '1000', 'capacity.topolvm.io/aidaptiv': disk }
+					: {}
+			},
+			status: { allocatable: { memory } }
+		});
+	const template = (memory: string, storage?: string) => {
+		const object = generated({ workload: 'agent', offload: true });
+		object.spec = {
+			...object.spec,
+			template: {
+				containers: [{ name: 'main', resources: { requests: { memory } } }],
+				volumes: storage
+					? [
+							{
+								name: 'memx-ssd',
+								ephemeral: {
+									volumeClaimTemplate: { spec: { resources: { requests: { storage } } } }
+								}
+							}
+						]
+					: []
+			}
+		};
+		return pickTemplate(buildTemplateDict([object]), {
+			workload: 'agent',
+			gpu: GPU,
+			gpus: '1',
+			replicas: '1',
+			kvOffload: 'true',
+			routing: 'false'
+		})!;
+	};
+
+	it('reads allocatable memory, the GPU label and the largest TopoLVM free space', () => {
+		expect(node('a', GPU, '1056473456Ki', '4086074179584')).toEqual({
+			name: 'a',
+			gpuType: GPU,
+			memory: 1056473456 * 1024,
+			disk: 4086074179584
+		});
+		expect(node('b', undefined, 'unknown')).toEqual({
+			name: 'b',
+			gpuType: null,
+			memory: null,
+			disk: null
+		});
+	});
+
+	it('fits the replicas into the nodes with the GPU type', () => {
+		const nodes = [node('a', GPU, '1007Gi', '3805Gi'), node('b', 'other-gpu', '4096Gi', '9Ti')];
+		expect(capacityShortfalls(template('285Gi', '816Gi'), 3, nodes)).toEqual([]);
+		expect(capacityShortfalls(template('285Gi', '816Gi'), 4, nodes)).toEqual([
+			{ resource: 'memory', scope: 'total', required: '1140 GiB', available: '1007 GiB' }
+		]);
+		expect(capacityShortfalls(template('331Gi', '972Gi'), 4, nodes)).toEqual([
+			{ resource: 'memory', scope: 'total', required: '1324 GiB', available: '1007 GiB' },
+			{ resource: 'disk', scope: 'total', required: '3888 GiB', available: '3805 GiB' }
+		]);
+	});
+
+	it('spreads replicas over several nodes but never splits one', () => {
+		const nodes = [node('a', GPU, '600Gi'), node('b', GPU, '600Gi')];
+		expect(capacityShortfalls(template('586Gi'), 2, nodes)).toEqual([]);
+		expect(capacityShortfalls(template('700Gi'), 1, nodes)).toEqual([
+			{ resource: 'memory', scope: 'replica', required: '700 GiB', available: '600 GiB' }
+		]);
+	});
+
+	it('uses every node when none carries the GPU type, and nothing when there are no nodes', () => {
+		const unlabelled = [node('a', undefined, '512Gi')];
+		expect(capacityShortfalls(template('300Gi'), 2, unlabelled)).toHaveLength(1);
+		expect(capacityShortfalls(template('300Gi'), 2, [])).toEqual([]);
+		expect(capacityShortfalls(template('300Gi', '100Gi'), 2, unlabelled)).toEqual([
+			{ resource: 'memory', scope: 'total', required: '600 GiB', available: '512 GiB' }
+		]);
+	});
+
+	it('keeps the GiB figure of memory and disk exact', () => {
+		expect(formatBytes(1007 * GIB)).toBe('1007 GiB');
 	});
 });
