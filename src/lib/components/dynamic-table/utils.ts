@@ -22,6 +22,11 @@ function quantityToScalar(quantity: string): number | bigint {
 		}
 		return num;
 	}
+	// BigInt reads whole numbers only: multiply a decimal such as 1.5Gi as a number, then round.
+	const number = quantity.slice(0, -suffix.length);
+	if (number.includes('.') && !['n', 'u', 'm'].includes(suffix)) {
+		return BigInt(Math.round(Number(number) * Number(quantityToScalar(`1${suffix}`))));
+	}
 	switch (suffix) {
 		case 'n':
 			return Number(quantity.substr(0, quantity.length - 1)).valueOf() / 1_000_000_000.0;
