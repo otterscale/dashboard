@@ -19,6 +19,7 @@
 	import * as Tabs from '$lib/components/ui/tabs/index.js';
 	import * as Tooltip from '$lib/components/ui/tooltip';
 	import { UseClipboard } from '$lib/hooks/use-clipboard.svelte';
+	import { m } from '$lib/messages';
 
 	import { ACTION_DIALOG_CONTENT_CLASS, ACTION_DIALOG_CONTENT_FULLSCREEN_CLASS } from './constants';
 	import { formatDescribe } from './describe-formatter';
@@ -156,7 +157,7 @@
 								</Button>
 							{/snippet}
 						</Tooltip.Trigger>
-						<Tooltip.Content>Describe view</Tooltip.Content>
+						<Tooltip.Content>{m.tooltip_describe_view()}</Tooltip.Content>
 					</Tooltip.Root>
 					<Tooltip.Root ignoreNonKeyboardFocus>
 						<Tooltip.Trigger>
@@ -173,7 +174,7 @@
 								</Button>
 							{/snippet}
 						</Tooltip.Trigger>
-						<Tooltip.Content>JSON view</Tooltip.Content>
+						<Tooltip.Content>{m.tooltip_json_view()}</Tooltip.Content>
 					</Tooltip.Root>
 					<Tooltip.Root ignoreNonKeyboardFocus>
 						<Tooltip.Trigger>
@@ -194,7 +195,11 @@
 								</Button>
 							{/snippet}
 						</Tooltip.Trigger>
-						<Tooltip.Content>{clipboard.copied ? 'Copied!' : 'Copy to clipboard'}</Tooltip.Content>
+						<Tooltip.Content
+							>{clipboard.copied
+								? m.tooltip_copied()
+								: m.tooltip_copy_to_clipboard()}</Tooltip.Content
+						>
 					</Tooltip.Root>
 					<Tooltip.Root ignoreNonKeyboardFocus>
 						<Tooltip.Trigger>
@@ -214,7 +219,9 @@
 								</Button>
 							{/snippet}
 						</Tooltip.Trigger>
-						<Tooltip.Content>{fullscreen ? 'Exit fullscreen' : 'Fullscreen'}</Tooltip.Content>
+						<Tooltip.Content
+							>{fullscreen ? m.tooltip_exit_fullscreen() : m.tooltip_fullscreen()}</Tooltip.Content
+						>
 					</Tooltip.Root>
 				</div>
 			</div>

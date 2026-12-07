@@ -36,6 +36,7 @@
 	import { Spinner } from '$lib/components/ui/spinner';
 	import { Toggle } from '$lib/components/ui/toggle';
 	import * as Tooltip from '$lib/components/ui/tooltip';
+	import { m } from '$lib/messages';
 	import {
 		applyDeltaToYamlText,
 		computeValuesDelta,
@@ -476,7 +477,7 @@
 										</Toggle>
 									{/snippet}
 								</Tooltip.Trigger>
-								<Tooltip.Content>Show changed regions only</Tooltip.Content>
+								<Tooltip.Content>{m.tooltip_show_changed_regions_only()}</Tooltip.Content>
 							</Tooltip.Root>
 							<Tooltip.Root ignoreNonKeyboardFocus>
 								<Tooltip.Trigger>
@@ -491,7 +492,7 @@
 										</Toggle>
 									{/snippet}
 								</Tooltip.Trigger>
-								<Tooltip.Content>Side-by-side diff</Tooltip.Content>
+								<Tooltip.Content>{m.tooltip_side_by_side_diff()}</Tooltip.Content>
 							</Tooltip.Root>
 						</div>
 					</div>

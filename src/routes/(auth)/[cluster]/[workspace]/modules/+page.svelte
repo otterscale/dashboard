@@ -425,7 +425,7 @@
 							{/snippet}
 						</Tooltip.Trigger>
 						<Tooltip.Content>
-							<p>{isWatching ? 'Watching' : 'Reconnect'}</p>
+							<p>{isWatching ? m.tooltip_watching() : m.tooltip_reconnect()}</p>
 						</Tooltip.Content>
 					</Tooltip.Root>
 				{/snippet}

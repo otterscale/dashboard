@@ -11,6 +11,7 @@
 	import * as Empty from '$lib/components/ui/empty/index.js';
 	import * as Item from '$lib/components/ui/item';
 	import * as Tooltip from '$lib/components/ui/tooltip';
+	import { m } from '$lib/messages';
 
 	import Actions from './chart-viewer-actions/actions.svelte';
 	import Grid from './grid-layout.svelte';
@@ -71,7 +72,7 @@
 						</Button>
 					{/snippet}
 				</Tooltip.Trigger>
-				<Tooltip.Content>Reload</Tooltip.Content>
+				<Tooltip.Content>{m.tooltip_reload()}</Tooltip.Content>
 			</Tooltip.Root>
 		{/snippet}
 		{#snippet gridLayout({ table, handleClear })}

@@ -306,5 +306,5 @@
 			</Dialog.Footer>
 		</Dialog.Content>
 	</Dialog.Root>
-	<Tooltip.Content>Create Resource</Tooltip.Content>
+	<Tooltip.Content>{m.tooltip_create_resource()}</Tooltip.Content>
 </Tooltip.Root>

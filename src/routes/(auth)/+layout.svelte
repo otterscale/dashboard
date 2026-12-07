@@ -806,7 +806,7 @@
 							</Button>
 						{/snippet}
 					</Tooltip.Trigger>
-					<Tooltip.Content>Start Guide Tour</Tooltip.Content>
+					<Tooltip.Content>{m.tooltip_start_guide_tour()}</Tooltip.Content>
 				</Tooltip.Root>
 				<NotificationTrigger />
 				<Tooltip.Root>
@@ -857,7 +857,7 @@
 							</DropdownMenu.Group>
 						</DropdownMenu.Content>
 					</DropdownMenu.Root>
-					<Tooltip.Content>Switch Cluster</Tooltip.Content>
+					<Tooltip.Content>{m.tooltip_switch_cluster()}</Tooltip.Content>
 				</Tooltip.Root>
 			</div>
 		</header>

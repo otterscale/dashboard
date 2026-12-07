@@ -17,6 +17,7 @@
 	import * as Item from '$lib/components/ui/item';
 	import { Spinner } from '$lib/components/ui/spinner/index.js';
 	import * as Tooltip from '$lib/components/ui/tooltip';
+	import { m } from '$lib/messages';
 
 	import { type ModuleType } from './types';
 
@@ -153,7 +154,7 @@
 				{/snippet}
 			</Dialog.Trigger>
 		</Tooltip.Trigger>
-		<Tooltip.Content>Bulk Upgrade</Tooltip.Content>
+		<Tooltip.Content>{m.tooltip_bulk_upgrade()}</Tooltip.Content>
 	</Tooltip.Root>
 	<Dialog.Content class="max-h-[80vh] overflow-auto">
 		<Dialog.Header>
