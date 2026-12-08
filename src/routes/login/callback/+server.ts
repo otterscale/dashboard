@@ -64,7 +64,7 @@ function validateRequest(event: RequestEvent): { code: string; codeVerifier: str
 	return { code, codeVerifier };
 }
 
-/** Switches the dashboard to the language the user picked on the login page. */
+// Switches the dashboard to the language the user picked on the login page.
 function adoptLoginLocale(event: RequestEvent, claim: unknown): void {
 	if (!isNewKeycloakLocale(claim, event.cookies.get(KEYCLOAK_LOCALE_COOKIE))) return;
 
