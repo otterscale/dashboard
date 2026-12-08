@@ -37,23 +37,16 @@ describe('selectors', () => {
 });
 
 describe('isTemplateKey', () => {
-	it('matches the current and earlier prefixes only', () => {
+	it('matches the keys under the template prefix only', () => {
 		expect(isTemplateKey('template.phison.com/workload')).toBe(true);
-		expect(isTemplateKey('template.otterscale.io/template-role')).toBe(true);
 		expect(isTemplateKey('maas.phison.com/api-schema')).toBe(false);
 		expect(isTemplateKey('template.phison.com')).toBe(false);
 	});
 });
 
 describe('templateRole', () => {
-	it('reads the role under the current prefix', () => {
+	it('reads the role label', () => {
 		expect(templateRole(template)).toBe('deployment');
-	});
-
-	it('reads the role an earlier contract wrote', () => {
-		expect(
-			templateRole({ metadata: { labels: { 'template.otterscale.io/template-role': 'model' } } })
-		).toBe('model');
 	});
 
 	it('is undefined for an object outside the catalog', () => {
@@ -82,17 +75,17 @@ describe('copiedMetadata', () => {
 		});
 	});
 
-	it('removes the template keys an earlier deploy left, of any contract', () => {
+	it('removes the template keys an earlier deploy left', () => {
 		const current = {
 			metadata: {
 				labels: {
-					'template.otterscale.io/template-role': 'deployment',
+					'template.phison.com/template-role': 'deployment',
 					'template.phison.com/workload': 'retrieval',
 					team: 'search'
 				},
 				annotations: {
 					'template.phison.com/template-name': 'an-older-template',
-					'template.otterscale.io/description': 'stale',
+					'template.phison.com/description': 'stale',
 					note: 'kept'
 				}
 			}

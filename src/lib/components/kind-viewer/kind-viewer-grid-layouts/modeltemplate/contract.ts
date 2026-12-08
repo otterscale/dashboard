@@ -6,9 +6,6 @@
 
 export const TEMPLATE_PREFIX = 'template.phison.com';
 
-/** Prefixes earlier contracts used; read and removed, never written. */
-const LEGACY_PREFIXES = ['template.otterscale.io'];
-
 /** The namespace the catalog lives in; the deploy bundle applies it there. */
 export const TEMPLATE_NAMESPACE = 'otterscale-system';
 
@@ -64,20 +61,14 @@ export function deploymentSelector(model: string): string {
 	return `${TEMPLATE_LABELS.role}=deployment,${TEMPLATE_LABELS.model}=${model}`;
 }
 
-/** Whether a label or annotation key belongs to the template contract, current or earlier. */
+/** Whether a label or annotation key belongs to the template contract. */
 export function isTemplateKey(name: string): boolean {
-	const prefix = name.split('/', 1)[0];
-	return name.includes('/') && (prefix === TEMPLATE_PREFIX || LEGACY_PREFIXES.includes(prefix));
+	return name.startsWith(`${TEMPLATE_PREFIX}/`);
 }
 
-/** The catalog role of an object, read under every prefix the contract has had. */
+/** The catalog role of an object. */
 export function templateRole(object: { metadata?: Metadata } | undefined): string | undefined {
-	const labels = object?.metadata?.labels ?? {};
-	for (const prefix of [TEMPLATE_PREFIX, ...LEGACY_PREFIXES]) {
-		const role = labels[`${prefix}/template-role`];
-		if (role) return role;
-	}
-	return undefined;
+	return object?.metadata?.labels?.[TEMPLATE_LABELS.role] || undefined;
 }
 
 /** The entries of a label or annotation map that are not the template contract's. */
@@ -92,8 +83,7 @@ export function withoutTemplateKeys(
  * template. The catalog's own keys describe the template for the picker and
  * change with the contract, so they stay in the catalog; the copy records
  * only which template it came from. `current` is the object being replaced,
- * whose foreign keys are kept and whose template keys, of any contract, are
- * dropped.
+ * whose foreign keys are kept and whose template keys are dropped.
  */
 export function copiedMetadata(
 	template: { metadata?: Metadata },
