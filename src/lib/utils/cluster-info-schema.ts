@@ -9,6 +9,11 @@
  * scheme and a trailing `:port` are rejected), inferenceURL is an absolute
  * http(s):// URL.
  *
+ * externalAddress is stricter here than in the API: the API only rejects a
+ * scheme and a port, so a mistyped IP such as `190.168.01` got through and the
+ * cluster ended up with an address nothing can reach. The form also requires
+ * the value to be a well-formed IPv4 address, IPv6 address or host name.
+ *
  * Deliberately free of `title`/`errorMessage`: those are i18n'd display
  * concerns the client layers on top per field. This file only owns the rules.
  *
@@ -28,6 +33,24 @@
 export const NODE_PORT_MIN = 1;
 export const NODE_PORT_MAX = 65535;
 
+// The three shapes externalAddress may take. Each fragment is unanchored; the
+// schema below joins them into one anchored pattern. `-` is escaped (`\-`) so
+// the result is also valid under the `v` flag, which browsers use to compile
+// the HTML `pattern` attribute sjsf renders it into.
+const IPV4_OCTET = '(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)';
+// Four octets of 0-255, no leading zeros (`01` reads as octal in some parsers).
+const IPV4 = `(?:${IPV4_OCTET}\\.){3}${IPV4_OCTET}`;
+// Hex groups and colons with at least two colons, optionally ending in an
+// embedded IPv4 (`::ffff:192.0.2.1`). Loose on purpose: it tells an IPv6
+// literal from a `host:port`, it does not check the group count.
+const IPV6 = `(?=[^:]*:[^:]*:)[0-9A-Fa-f:]{2,39}(?:(?<=:)${IPV4})?`;
+// RFC 1123 labels. The last label can't be all digits, so a dotted number that
+// is not a valid IPv4 (`190.168.01`, `1.2.3.4.5`, `256.1.1.1`) is not a host name.
+const HOST_LABEL = '[A-Za-z0-9](?:[A-Za-z0-9\\-]{0,61}[A-Za-z0-9])?';
+const HOSTNAME = `(?=.{1,253}$)(?:${HOST_LABEL}\\.)*(?!\\d+$)${HOST_LABEL}`;
+
+export const EXTERNAL_ADDRESS_PATTERN = `^(?:${IPV4}|${IPV6}|${HOSTNAME})$`;
+
 // inferenceURL is deliberately absent: it's optional. Its format (an absolute
 // http(s):// URL) is still checked below whenever a value is present.
 export const CLUSTER_INFO_REQUIRED_FIELDS = ['externalAddress', 'nodePortRange'] as const;
@@ -46,12 +69,11 @@ export const clusterInfoFieldsSchema = {
 	required: CLUSTER_INFO_REQUIRED_FIELDS,
 	properties: {
 		externalAddress: {
-			// Bare host or IP only. `(?!.*://)` rejects a scheme; `(?![^:]+:\d+$)`
-			// rejects a trailing `:port` (a single-colon `host:port`, mirroring the
-			// chart's "ends with :digits and splits into exactly 2 parts" check) while
-			// leaving colon-rich IPv6 literals alone. The port comes from nodePortRange.
+			// A well-formed IPv4 address, IPv6 address or host name, and nothing else:
+			// no scheme, no path, and no `:port` (a single-colon `host:port` matches
+			// none of the three). The port comes from nodePortRange.
 			type: 'string',
-			pattern: '^(?!.*://)(?![^:]+:\\d+$).+$'
+			pattern: EXTERNAL_ADDRESS_PATTERN
 		},
 		nodePortRange: {
 			type: 'object',
