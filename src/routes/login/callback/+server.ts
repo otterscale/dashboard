@@ -47,6 +47,14 @@ function validateRequest(event: RequestEvent): { code: string; codeVerifier: str
 	const storedState = event.cookies.get('OS_STATE') ?? null;
 	const codeVerifier = event.cookies.get('OS_CODE_VERIFIER') ?? null;
 
+	// The login cookies expired while the login page was open: start the login over, once.
+	if (code && state && (!storedState || !codeVerifier) && !state.endsWith('.retry')) {
+		return new Response(null, {
+			status: 307,
+			headers: { Location: `${resolve('/login')}?retry` }
+		});
+	}
+
 	if (!code || !state || !storedState || !codeVerifier) {
 		return new Response(`Missing required parameters. <a href="${resolve('/')}">Back to home</a>`, {
 			status: 400,
