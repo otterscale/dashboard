@@ -13,8 +13,7 @@ import {
 	setSessionTokenCookie
 } from '$lib/server/session';
 
-// The `locale` claim seen at the previous sign-in from this browser. See
-// isNewKeycloakLocale for why the claim is compared against it.
+// The `locale` claim seen at the previous sign-in from this browser.
 const KEYCLOAK_LOCALE_COOKIE = 'OS_KEYCLOAK_LOCALE';
 
 interface KeycloakIdTokenClaims {
@@ -65,11 +64,7 @@ function validateRequest(event: RequestEvent): { code: string; codeVerifier: str
 	return { code, codeVerifier };
 }
 
-/**
- * Switches the dashboard to the language the user picked on the login page. The
- * dashboard's locale lives in Paraglide's cookie, which the client also reads and
- * writes, so it is set the way Paraglide sets it: not httpOnly.
- */
+/** Switches the dashboard to the language the user picked on the login page. */
 function adoptLoginLocale(event: RequestEvent, claim: unknown): void {
 	if (!isNewKeycloakLocale(claim, event.cookies.get(KEYCLOAK_LOCALE_COOKIE))) return;
 
@@ -84,6 +79,7 @@ function adoptLoginLocale(event: RequestEvent, claim: unknown): void {
 	const locale = dashboardLocale(claim);
 	if (!locale) return;
 
+	// Not httpOnly: the client reads and writes Paraglide's locale cookie too.
 	event.cookies.set(localeCookieName, locale, {
 		httpOnly: false,
 		maxAge: cookieMaxAge,
