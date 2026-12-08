@@ -41,6 +41,14 @@ export function pvcCapacity(namespace: string): string {
 }
 
 /**
+ * The claims on a local disk (a TopoLVM StorageClass), which sits outside Ceph. Answers nothing
+ * on a cluster without one.
+ */
+export function pvcOnLocalDisk(namespace: string): string {
+	return `max by (persistentvolumeclaim) (kube_persistentvolumeclaim_info{${inNamespace(namespace)}} * on (storageclass) group_left () max by (storageclass) (kube_storageclass_info{provisioner="topolvm.io"}))`;
+}
+
+/**
  * Growth per day over the week, kept only for a volume that reports usage now: `deriv` over
  * seven days also answers for volumes that are gone.
  */

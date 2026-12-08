@@ -106,9 +106,11 @@
 		mark={nearfullPct}
 		note={m.storage_an_osd_used_note({
 			used: fmtBytes(osd?.used),
-			total: fmtBytes(osd?.total),
-			pct: fmtPct(nearfullPct)
+			total: fmtBytes(osd?.total)
 		})}
+		tooltip={nearfullPct === undefined
+			? undefined
+			: m.storage_nearfull_at({ pct: fmtPct(nearfullPct) })}
 	/>
 	<Kpi
 		label={m.storage_pgs()}

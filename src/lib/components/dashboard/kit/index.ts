@@ -2,6 +2,7 @@ export { default as Chip } from './chip.svelte';
 export { default as CommitBars } from './commit-bars.svelte';
 export { default as HistoryChart } from './history-chart.svelte';
 export { Loader } from './loader.svelte';
+export { default as LongName } from './long-name.svelte';
 export { default as Meter } from './meter.svelte';
 export { default as Panel } from './panel.svelte';
 export { default as RankingCard } from './ranking-card.svelte';

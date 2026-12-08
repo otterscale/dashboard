@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { PrometheusDriver } from 'prometheus-query';
 
-	import { Meter, Tile } from '$lib/components/dashboard/kit';
+	import { LongName, Meter, Tile } from '$lib/components/dashboard/kit';
 	import { m } from '$lib/messages';
 	import { cn } from '$lib/utils';
 
@@ -61,9 +61,9 @@
 	const fullestState = $derived(cardState === 'ready' && !result?.fullest ? 'empty' : cardState);
 
 	// The loaded height, held while loading or empty so the row never moves.
-	const TILE = 'min-h-[9.125rem]';
+	const TILE = 'min-h-[8.125rem]';
 	const BIG = 'text-[1.75rem] leading-8 tracking-tight slashed-zero tabular-nums';
-	const NOTE = 'mt-2 min-h-8 text-xs leading-4 text-muted-foreground';
+	const NOTE = 'mt-2 min-h-4 text-xs leading-4 text-muted-foreground';
 </script>
 
 <div class={LAYOUT.capacity}>
@@ -138,7 +138,9 @@
 <div class={LAYOUT.capacity}>
 	<Tile
 		label={m.storage_fullest_osd()}
-		tooltip={m.storage_fullest_tooltip()}
+		tooltip={nearfull === undefined
+			? m.storage_fullest_tooltip()
+			: `${m.storage_fullest_tooltip()} ${m.storage_nearfull_at({ pct: fmtPct(nearfull * 100) })}`}
 		state={fullestState}
 		class={TILE}
 	>
@@ -161,12 +163,14 @@
 					value={fullest.pct}
 					mark={nearfull === undefined ? undefined : nearfull * 100}
 				/>
-				<p class={cn(NOTE, 'break-words')}>
-					{m.storage_fullest_note({
-						osd: fullest.id,
-						host: fullest.host ?? '—',
-						pct: nearfull === undefined ? '—' : fmtPct(nearfull * 100)
-					})}
+				<!-- One line: the OSD, then its host cut in the middle. The nearfull ratio is the
+				     bar's mark and is named in the card's tooltip. -->
+				<p class={cn(NOTE, 'flex min-w-0')}>
+					<span class="shrink-0">{fullest.id}</span>
+					{#if fullest.host}
+						<span class="mx-1 shrink-0" aria-hidden="true">·</span>
+						<LongName name={fullest.host} />
+					{/if}
 				</p>
 			{/if}
 		{/snippet}
