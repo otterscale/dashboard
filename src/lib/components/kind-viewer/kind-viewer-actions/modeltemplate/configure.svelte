@@ -493,13 +493,6 @@
 								details.maxModelLen !== null ? formatTokens(details.maxModelLen) : undefined,
 								'tokens'
 							)}
-							{@render stat(
-								'Engine',
-								details.vllmVersion ? `vLLM ${details.vllmVersion}` : undefined,
-								details.tensorParallelSize !== null
-									? `tensor parallel ${details.tensorParallelSize}`
-									: ''
-							)}
 						</Item.Group>
 					</Card.Content>
 					{#if selection.kvOffload === 'true' && details.kvOffloadCpuGibibytes !== null}
