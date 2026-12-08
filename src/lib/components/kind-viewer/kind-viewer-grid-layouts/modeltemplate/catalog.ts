@@ -291,7 +291,7 @@ export function gpusOptions(dict: TemplateDict, workload: string, gpu: string): 
 export const REPLICA_GPU_BUDGET = 8;
 
 /** The most replicas one deployment offers, however small its GPU share. */
-export const MAX_REPLICAS = 8;
+export const MAX_REPLICAS = 3;
 
 /**
  * Replica counts for a GPU share: 1 up to the budget divided by the share, rounded down so
@@ -624,6 +624,22 @@ export interface CapacityShortfall {
  * none carries the GPU label): memory and KV cache disk, per replica against the largest node
  * and in total against all of them. Capacity is what the nodes offer, before other workloads.
  */
+/**
+ * The templates of the cards the nodes carry, so every card offered has a node to run on.
+ * Every template when no node reports a card: the nodes could not be listed, or the cluster
+ * labels none, and there is nothing to tell the templates apart by.
+ */
+export function templatesForNodes(
+	templates: ModelTemplateObject[],
+	nodes: NodeCapacity[]
+): ModelTemplateObject[] {
+	const cards = new Set(nodes.map((node) => node.gpuType).filter((card) => card !== null));
+	if (cards.size === 0) return templates;
+	return templates.filter((template) =>
+		cards.has(template.metadata?.labels?.[TEMPLATE_LABELS.gpuType] ?? '')
+	);
+}
+
 export function capacityShortfalls(
 	template: ModelTemplate,
 	replicas: number,

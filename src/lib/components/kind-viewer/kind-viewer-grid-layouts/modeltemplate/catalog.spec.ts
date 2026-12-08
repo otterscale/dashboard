@@ -22,6 +22,7 @@ import {
 	routingOptions,
 	templateFootprint,
 	templateResources,
+	templatesForNodes,
 	withReplicas,
 	workloadContextLengths,
 	workloadDescription,
@@ -107,7 +108,7 @@ describe('buildTemplateDict', () => {
 		expect(workloadOptions(dict)).toEqual(['retrieval', 'document', 'agent']);
 		expect(gpuOptions(dict, 'agent')).toEqual([GPU]);
 		expect(gpusOptions(dict, 'agent', GPU)).toEqual(['1', '2']);
-		expect(replicaCountOptions('2')).toEqual(['1', '2', '3', '4']);
+		expect(replicaCountOptions('2')).toEqual(['1', '2', '3']);
 		expect(kvOffloadOptions(dict, 'agent', GPU, '2', '1')).toEqual(['false', 'true']);
 		expect(routingOptions(dict, 'agent', GPU, '2', '1', 'false')).toEqual(['false']);
 		const template = pickTemplate(dict, {
@@ -225,16 +226,17 @@ describe('buildTemplateDict', () => {
 });
 
 describe('replicas', () => {
-	it('offers 1 up to 8 GPUs divided by the GPU per replica, rounded down, at most 8', () => {
+	it('offers 1 up to 8 GPUs divided by the GPU per replica, rounded down, at most 3', () => {
 		expect(replicaCountOptions('8')).toEqual(['1']);
 		expect(replicaCountOptions('4')).toHaveLength(2);
 		expect(replicaCountOptions('3')).toHaveLength(2);
-		expect(replicaCountOptions('1.5')).toHaveLength(5);
-		expect(replicaCountOptions('1')).toEqual(['1', '2', '3', '4', '5', '6', '7', '8']);
-		expect(replicaCountOptions('3-of-4')).toHaveLength(8);
-		expect(replicaCountOptions('4-of-7')).toHaveLength(8);
-		expect(replicaCountOptions('2-of-5')).toHaveLength(8);
-		expect(replicaCountOptions('one-half')).toHaveLength(8);
+		expect(replicaCountOptions('2')).toHaveLength(3);
+		expect(replicaCountOptions('1.5')).toHaveLength(3);
+		expect(replicaCountOptions('1')).toEqual(['1', '2', '3']);
+		expect(replicaCountOptions('3-of-4')).toHaveLength(3);
+		expect(replicaCountOptions('4-of-7')).toHaveLength(3);
+		expect(replicaCountOptions('2-of-5')).toHaveLength(3);
+		expect(replicaCountOptions('one-half')).toHaveLength(3);
 		expect(replicaCountOptions('16')).toEqual(['1']);
 		expect(replicaCountOptions('unknown')).toEqual(['1']);
 		expect(replicaCountOptions('')).toEqual([]);
@@ -286,12 +288,12 @@ describe('replicas', () => {
 	it('keeps a valid replica count and resets one the GPU share no longer allows', () => {
 		const dict = buildTemplateDict([
 			generated({ workload: 'agent', gpus: '1', offload: false }),
-			generated({ workload: 'document', gpus: '2', offload: false })
+			generated({ workload: 'document', gpus: '4', offload: false })
 		]);
 		const base = { gpu: GPU, gpus: '', kvOffload: 'false', routing: 'false' };
-		expect(coerceSelection(dict, { ...base, workload: 'agent', replicas: '6' }).replicas).toBe('6');
-		expect(coerceSelection(dict, { ...base, workload: 'document', replicas: '6' })).toMatchObject({
-			gpus: '2',
+		expect(coerceSelection(dict, { ...base, workload: 'agent', replicas: '3' }).replicas).toBe('3');
+		expect(coerceSelection(dict, { ...base, workload: 'document', replicas: '3' })).toMatchObject({
+			gpus: '4',
 			replicas: '1'
 		});
 	});
@@ -641,6 +643,25 @@ describe('capacity', () => {
 		expect(capacityShortfalls(template('300Gi', '100Gi'), 2, unlabelled)).toEqual([
 			{ resource: 'memory', scope: 'total', required: '600 GiB', available: '512 GiB' }
 		]);
+	});
+
+	it('offers only the templates of the cards the nodes carry', () => {
+		const B300 = 'NVIDIA-B300-SXM6-AC';
+		const pro6000 = generated({ workload: 'agent', offload: false });
+		const b300 = generated({ workload: 'document', offload: false });
+		b300.metadata = {
+			...b300.metadata,
+			labels: { ...b300.metadata?.labels, 'template.phison.com/gpu-type': B300 }
+		};
+		const both = [pro6000, b300];
+		expect(templatesForNodes(both, [node('a', GPU, '512Gi')])).toEqual([pro6000]);
+		expect(
+			templatesForNodes(both, [node('a', B300, '512Gi'), node('b', undefined, '64Gi')])
+		).toEqual([b300]);
+		expect(templatesForNodes(both, [node('a', 'Tesla-T4', '64Gi')])).toEqual([]);
+		// Nothing to tell the templates apart by: no node, or none reporting a card.
+		expect(templatesForNodes(both, [])).toEqual(both);
+		expect(templatesForNodes(both, [node('a', undefined, '512Gi')])).toEqual(both);
 	});
 
 	it('keeps the GiB figure of memory and disk exact', () => {
