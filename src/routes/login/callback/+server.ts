@@ -3,8 +3,18 @@ import { decodeIdToken, type OAuth2Tokens } from 'arctic';
 
 import { resolve } from '$app/paths';
 import { env } from '$env/dynamic/private';
+import { cookieMaxAge, cookieName as localeCookieName } from '$lib/paraglide/runtime';
 import { keycloak } from '$lib/server/keycloak';
-import { createSession, generateSessionToken, setSessionTokenCookie } from '$lib/server/session';
+import { dashboardLocale, isNewKeycloakLocale } from '$lib/server/keycloak-locale';
+import {
+	createSession,
+	generateSessionToken,
+	isSecure,
+	setSessionTokenCookie
+} from '$lib/server/session';
+
+// The `locale` claim seen at the previous sign-in from this browser.
+const KEYCLOAK_LOCALE_COOKIE = 'OS_KEYCLOAK_LOCALE';
 
 interface KeycloakIdTokenClaims {
 	iss: string;
@@ -14,6 +24,7 @@ interface KeycloakIdTokenClaims {
 	name?: string;
 	picture?: string;
 	preferred_username?: string;
+	locale?: string;
 	resource_access?: {
 		[key: string]: {
 			roles?: string[];
@@ -51,6 +62,31 @@ function validateRequest(event: RequestEvent): { code: string; codeVerifier: str
 	}
 
 	return { code, codeVerifier };
+}
+
+// Switches the dashboard to the language the user picked on the login page.
+function adoptLoginLocale(event: RequestEvent, claim: unknown): void {
+	if (!isNewKeycloakLocale(claim, event.cookies.get(KEYCLOAK_LOCALE_COOKIE))) return;
+
+	event.cookies.set(KEYCLOAK_LOCALE_COOKIE, claim, {
+		httpOnly: true,
+		maxAge: cookieMaxAge,
+		path: '/',
+		sameSite: 'lax' as const,
+		secure: isSecure()
+	});
+
+	const locale = dashboardLocale(claim);
+	if (!locale) return;
+
+	// Not httpOnly: the client reads and writes Paraglide's locale cookie too.
+	event.cookies.set(localeCookieName, locale, {
+		httpOnly: false,
+		maxAge: cookieMaxAge,
+		path: '/',
+		sameSite: 'lax' as const,
+		secure: isSecure()
+	});
 }
 
 function validateClaims(claims: KeycloakIdTokenClaims): Response | null {
@@ -117,6 +153,7 @@ export async function GET(event: RequestEvent): Promise<Response> {
 
 	const session = await createSession(token, user, tokenSet);
 	setSessionTokenCookie(event.cookies, token, session.expiresAt);
+	adoptLoginLocale(event, claims.locale);
 
 	return new Response(null, {
 		status: 302,
