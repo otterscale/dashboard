@@ -4,7 +4,12 @@
 
 import { escapePromqlStringLiteral } from '$lib/prometheus';
 
-import { POOL_QUERIES } from '../../overview/queries';
+import {
+	CLAIM_NODES,
+	LOCAL_POOL_QUERIES,
+	onLocalClaims,
+	POOL_QUERIES
+} from '../../overview/queries';
 
 const perPool = (metric: string) => `max by (pool_id) (${metric})`;
 const perDaemon = (metric: string) => `max by (ceph_daemon) (${metric})`;
@@ -111,17 +116,14 @@ export function osdHistoryQueries(osd: string, stepSeconds: number): Record<stri
 const USED = 'kubelet_volume_stats_used_bytes';
 
 /**
- * Every PVC on a Ceph CSI StorageClass, across all workspaces, with what places it in a pool.
- * kubelet reports a volume only while a Pod mounts it, so sizes are the last value of the past
- * 7 days and `live` says whether it is reported now.
+ * Every PVC on a StorageClass of the given provisioner. kubelet reports a volume only while a
+ * Pod mounts it, so sizes are the last value of the past 7 days and `live` says whether it is
+ * reported now.
  */
-export const PVC_DATA = {
+const claimData = (provisioner: string) => ({
 	claims:
 		`max by (${CLAIM}, storageclass, volumename) (kube_persistentvolumeclaim_info)` +
-		' * on (storageclass) group_left () max by (storageclass) (kube_storageclass_info{provisioner=~".+\\\\.csi\\\\.ceph\\\\.com"})',
-	volumes: POOL_QUERIES.volumes,
-	filesystems: POOL_QUERIES.filesystems,
-	pools: 'max by (pool_id, name) (ceph_pool_metadata)',
+		` * on (storageclass) group_left () max by (storageclass) (kube_storageclass_info{provisioner${provisioner}})`,
 	used: perClaim(`last_over_time(${USED}[7d])`),
 	capacity: perClaim('last_over_time(kubelet_volume_stats_capacity_bytes[7d])'),
 	requested: perClaim('kube_persistentvolumeclaim_resource_requests_storage_bytes'),
@@ -136,7 +138,28 @@ export const PVC_DATA = {
 	created: perClaim('kube_persistentvolumeclaim_created'),
 	mounts: `max by (${CLAIM}, pod) (kube_pod_spec_volumes_persistentvolumeclaims_info)`,
 	now: 'vector(time())'
+});
+
+/** Every PVC on a Ceph CSI StorageClass, across all workspaces, with what places it in a pool. */
+export const PVC_DATA = {
+	...claimData('=~".+\\\\.csi\\\\.ceph\\\\.com"'),
+	volumes: POOL_QUERIES.volumes,
+	filesystems: POOL_QUERIES.filesystems,
+	pools: 'max by (pool_id, name) (ceph_pool_metadata)'
 };
+
+/**
+ * Every PVC on a local disk (a TopoLVM StorageClass), across all workspaces, with the node it
+ * is on and that node's volume groups.
+ */
+export const LOCAL_DATA = {
+	...claimData('="topolvm.io"'),
+	nodes: onLocalClaims(CLAIM_NODES),
+	...LOCAL_POOL_QUERIES
+};
+
+/** Whether the cluster has a StorageClass on local disks at all. */
+export const HAS_LOCAL = { classes: 'count(kube_storageclass_info{provisioner="topolvm.io"})' };
 
 export function pvcHistoryQueries(namespace: string, claim: string): Record<string, string> {
 	const one = `{namespace=${quote(namespace)}, persistentvolumeclaim=${quote(claim)}}`;

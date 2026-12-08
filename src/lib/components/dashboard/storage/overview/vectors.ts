@@ -23,6 +23,17 @@ export function byLabel(data: Vectors | null, key: string, label: string): Map<s
 	return out;
 }
 
+/** A named result as `label values joined by "/" → number`, for series keyed by several labels. */
+export function byLabels(data: Vectors | null, key: string, labels: string[]): Map<string, number> {
+	const out = new Map<string, number>();
+	for (const vector of data?.[key] ?? []) {
+		const all = vector.metric.labels as Record<string, string>;
+		const n = Number(vector.value?.value);
+		if (Number.isFinite(n)) out.set(labels.map((label) => all[label]).join('/'), n);
+	}
+	return out;
+}
+
 export function labelsOf(data: Vectors | null, key: string): Record<string, string>[] {
 	return (data?.[key] ?? []).map((vector) => vector.metric.labels as Record<string, string>);
 }

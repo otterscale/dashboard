@@ -11,7 +11,8 @@
 	import { HEADER_QUERIES } from './queries';
 	import { first, labelsOf } from './vectors';
 
-	// The line under the title: which Ceph, which release, and how many hosts and OSDs. Fetched
+	// The line under the title: which Ceph, which release, how many hosts and OSDs, and how many
+	// nodes hold local disks. Fetched
 	// once; these change on the scale of days.
 	let { client }: { client: PrometheusDriver } = $props();
 
@@ -25,6 +26,8 @@
 	const version = $derived(parseCephVersion(labelsOf(poll.data, 'version')[0]?.ceph_version));
 	const hosts = $derived(first(poll.data, 'hosts'));
 	const osds = $derived(first(poll.data, 'osds'));
+	// Nodes with aiDAPTIV drives outside Ceph; nothing on a cluster without them.
+	const localNodes = $derived(first(poll.data, 'localNodes'));
 	const facts = $derived(
 		[
 			version ? [version.release, version.version].filter(Boolean).join(' ') : undefined,
@@ -33,7 +36,12 @@
 				: hosts === 1
 					? m.storage_hosts_one()
 					: m.storage_hosts({ count: String(hosts) }),
-			osds === undefined ? undefined : osdsLabel(osds)
+			osds === undefined ? undefined : osdsLabel(osds),
+			!localNodes
+				? undefined
+				: localNodes === 1
+					? m.storage_local_facts_one()
+					: m.storage_local_facts({ count: String(localNodes) })
 		].filter((fact): fact is string => fact !== undefined)
 	);
 </script>

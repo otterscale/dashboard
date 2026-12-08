@@ -13,5 +13,7 @@ export const LAYOUT = {
 	pgs: 'col-span-12 @5xl:col-span-8',
 	// Three across from @5xl, one per row below.
 	chart: 'col-span-12 @5xl:col-span-4',
-	full: 'col-span-12'
+	full: 'col-span-12',
+	// A section's title: a full row, set apart from the cards above it.
+	heading: 'col-span-12 mt-5 mb-1 text-base leading-6 font-[550]'
 };

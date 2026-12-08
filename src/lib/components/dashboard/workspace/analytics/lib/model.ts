@@ -5,6 +5,7 @@
  */
 
 import type { Series } from '$lib/components/dashboard/kit/fetch';
+import { isCacheVolume } from '$lib/components/dashboard/storage/overview/local';
 
 import { daysUntilFull, FULL_SOON_DAYS } from '../../overview/pvc-forecast';
 import {
@@ -404,7 +405,8 @@ export type StorageSummary = {
 export function storageSummary(volumes: Volume[]): StorageSummary {
 	let soonest: StorageSummary['soonest'];
 	for (const volume of volumes) {
-		if (volume.growthPerDay === null) continue;
+		// A model's KV cache fills up by design and then evicts: it is never the one to warn about.
+		if (volume.growthPerDay === null || isCacheVolume(volume.name)) continue;
 		const days = daysUntilFull(volume.capacity, volume.used, volume.growthPerDay);
 		if (days === null || days > FULL_SOON_DAYS) continue;
 		if (!soonest || days < soonest.days) soonest = { name: volume.name, days };

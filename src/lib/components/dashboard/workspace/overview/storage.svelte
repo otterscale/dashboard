@@ -3,14 +3,29 @@
 	import { onDestroy, onMount } from 'svelte';
 
 	import { ReloadManager } from '$lib/components/custom/reloader';
-	import { Meter, NUM, Panel, Status, TONE_TEXT, widgetState } from '$lib/components/dashboard/kit';
+	import {
+		Chip,
+		Meter,
+		NUM,
+		Panel,
+		Status,
+		TONE_TEXT,
+		widgetState
+	} from '$lib/components/dashboard/kit';
 	import { splitTail } from '$lib/components/dashboard/model/analytics/lib/pods';
+	import { isCacheVolume } from '$lib/components/dashboard/storage/overview/local';
 	import { m } from '$lib/messages';
 	import type { SharedMetrics } from '$lib/prometheus';
 	import { cn } from '$lib/utils';
 
 	import { amount, byteScale, shareTone } from '../lib/format';
-	import { inNamespace, pvcCapacity, pvcGrowthPerDay, pvcUsed } from '../lib/queries';
+	import {
+		inNamespace,
+		pvcCapacity,
+		pvcGrowthPerDay,
+		pvcOnLocalDisk,
+		pvcUsed
+	} from '../lib/queries';
 	import { detailLink, PVC } from './links';
 	import OverviewLink from './overview-link.svelte';
 	import { fillingFirst, type VolumeReading, type VolumeRow } from './pvc-forecast';
@@ -73,18 +88,28 @@
 				return null;
 			}
 		);
-		const [requested, count, usedRes, capacityRes, growthRes, clusterTotal] = await Promise.all([
-			vector(
-				`sum(kube_persistentvolumeclaim_resource_requests_storage_bytes{${ns}}) or vector(0)`,
-				evalAt
-			),
-			vector(`count(kube_persistentvolumeclaim_info{${ns}}) or vector(0)`, evalAt),
-			// Each claim's last reading in 5 minutes; see `lib/queries`.
-			vector(pvcUsed(namespace), evalAt),
-			vector(pvcCapacity(namespace), evalAt),
-			vector(pvcGrowthPerDay(namespace), evalAt),
-			clusterCapacity
-		]);
+		// Which claims sit on a local disk, best effort: without it every volume reads as before.
+		const localClaims = vector(pvcOnLocalDisk(namespace), evalAt).then(
+			(result) => new Set(byClaim(result).keys()),
+			(error) => {
+				console.warn('Failed to fetch local-disk claims:', error);
+				return new Set<string>();
+			}
+		);
+		const [requested, count, usedRes, capacityRes, growthRes, clusterTotal, local] =
+			await Promise.all([
+				vector(
+					`sum(kube_persistentvolumeclaim_resource_requests_storage_bytes{${ns}}) or vector(0)`,
+					evalAt
+				),
+				vector(`count(kube_persistentvolumeclaim_info{${ns}}) or vector(0)`, evalAt),
+				// Each claim's last reading in 5 minutes; see `lib/queries`.
+				vector(pvcUsed(namespace), evalAt),
+				vector(pvcCapacity(namespace), evalAt),
+				vector(pvcGrowthPerDay(namespace), evalAt),
+				clusterCapacity,
+				localClaims
+			]);
 		const usedBy = byClaim(usedRes);
 		const capacityBy = byClaim(capacityRes);
 		const growthBy = byClaim(growthRes);
@@ -92,7 +117,17 @@
 			const capacity = capacityBy.get(name);
 			return capacity === undefined
 				? []
-				: [{ name, capacity, used: value, growthPerDay: growthBy.get(name) ?? null }];
+				: [
+						{
+							name,
+							capacity,
+							used: value,
+							growthPerDay: growthBy.get(name) ?? null,
+							local: local.has(name),
+							// Only a volume on a local disk is a model's cache, whatever its name.
+							cache: local.has(name) && isCacheVolume(name)
+						}
+					];
 		});
 		// Both end in `or vector(0)`, so a Prometheus that answers always returns a sample.
 		if (requested.length === 0 || count.length === 0) return null;
@@ -180,20 +215,33 @@
 			</p>
 			<!-- The volumes closest to full, each linking to its claim. -->
 			{#if snap.rows.length > 0}
-				<ul class="mt-1">
+				<!-- One grid for every row: the name takes what the tag and the value leave, so the
+				     values line up whatever a row carries. -->
+				<ul class="mt-1 grid grid-cols-[minmax(0,1fr)_auto_auto] gap-x-2">
 					{#each snap.rows as row (row.name)}
 						{@const [head, tail] = splitTail(row.name)}
 						<li
-							class="flex min-h-[2.125rem] items-center justify-between gap-3 border-t border-border text-[0.8125rem]"
+							class="col-span-3 grid min-h-[2.125rem] grid-cols-subgrid items-center border-t border-border text-[0.8125rem]"
 						>
 							<OverviewLink
 								target={detailLink(PVC, namespace, row.name)}
 								names={[row.name]}
-								class="flex min-w-0 font-mono text-[0.8125rem]"
+								class="flex max-w-full min-w-0 justify-self-start font-mono text-[0.8125rem]"
 							>
 								<span class="truncate">{head}</span><span class="shrink-0">{tail}</span>
 							</OverviewLink>
-							<span class={cn('shrink-0', TONE_TEXT[shareTone(row.percent)])}>
+							<span class="flex">
+								{#if row.local}
+									<Chip class="leading-4">{m.workspace_storage_local()}</Chip>
+								{/if}
+							</span>
+							<!-- Full is a cache's normal state: the share alone, not coloured as a warning. -->
+							<span
+								class={cn(
+									'text-right whitespace-nowrap',
+									row.cache ? 'text-muted-foreground' : TONE_TEXT[shareTone(row.percent)]
+								)}
+							>
 								{Math.round(row.percent)}%{#if row.fullInDays !== null}
 									· {m.workspace_storage_full_in({ days: String(row.fullInDays) })}{/if}
 							</span>

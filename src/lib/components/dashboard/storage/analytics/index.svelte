@@ -27,6 +27,7 @@
 	import PvcHistory from './history/pvc-history.svelte';
 	import { cephName, fmtAgo, fmtGrowth } from './lib/format';
 	import {
+		buildLocalVolumes,
 		buildOsds,
 		buildPools,
 		buildPvcs,
@@ -41,13 +42,13 @@
 		slowWrites,
 		soleDeviceClass
 	} from './lib/model';
-	import { OSD_DATA, POOL_DATA, PVC_DATA } from './lib/queries';
+	import { HAS_LOCAL, LOCAL_DATA, OSD_DATA, POOL_DATA, PVC_DATA } from './lib/queries';
 	import OsdNow from './now/osd-now.svelte';
 	import PoolNow from './now/pool-now.svelte';
 	import PvcNow from './now/pvc-now.svelte';
 
-	// The Analytics tab. Top to bottom: a ranking of pools, OSDs or PVCs that is also the picker,
-	// then the picked one, as it is now or over the chosen window.
+	// The Analytics tab. Top to bottom: a ranking of pools, OSDs, PVCs or the volumes on local
+	// disks that is also the picker, then the picked one, as it is now or over the chosen window.
 	let {
 		client,
 		dim = $bindable(),
@@ -60,7 +61,7 @@
 	}: {
 		client: PrometheusDriver;
 		dim: Dim;
-		/** The picked pool (by name), OSD (`osd.N`) and PVC (`namespace/name`), one per view. */
+		/** The picked pool (by name), OSD (`osd.N`), PVC and local volume (`namespace/name`). */
 		selected: Record<Dim, string | undefined>;
 		history: boolean;
 		start: Date;
@@ -121,6 +122,21 @@
 		},
 		(d) => d.length === 0
 	);
+	const locals = new Loader<PvcItem[]>(
+		async () => {
+			const r = await fetchInstant(client, LOCAL_DATA, at());
+			return r && buildLocalVolumes(r);
+		},
+		(d) => d.length === 0
+	);
+	// Local disks are offered only where the cluster has a StorageClass on them; a link that
+	// names the view shows it either way.
+	let hasLocal = $state(false);
+	onMount(() => {
+		void fetchInstant(client, HAS_LOCAL).then((r) => {
+			hasLocal = (r?.classes[0]?.value ?? 0) > 0;
+		});
+	});
 	$effect(() => {
 		void [tick, history, end.getTime()];
 		const view = dim;
@@ -129,6 +145,7 @@
 			if (view === 'pool') void pools.load();
 			if (view === 'osd') void osds.load();
 			if (withPvcs) void pvcs.load();
+			if (view === 'local') void locals.load();
 		});
 	});
 
@@ -136,6 +153,7 @@
 	const osdList = $derived(osds.data?.osds ?? []);
 	const osdCluster = $derived(osds.data?.cluster ?? {});
 	const pvcList = $derived(pvcs.data ?? []);
+	const localList = $derived(locals.data ?? []);
 
 	// ─── Ranking rows ────────────────────────────────────────────────────────────────────────
 	const poolRows = $derived(
@@ -188,8 +206,8 @@
 			};
 		})
 	);
-	const pvcRows = $derived(
-		pvcList.map((p, i): RankRow => {
+	const claimRows = (list: PvcItem[]) =>
+		list.map((p, i): RankRow => {
 			const base = {
 				id: p.key,
 				label: p.name,
@@ -213,7 +231,8 @@
 				values: [
 					{
 						text: fmtPct(p.pct),
-						class: p.pct !== undefined ? LEVEL_TEXT[pvcLevel(p.pct)] : undefined
+						// A cache is full by design: its share is not a warning.
+						class: p.pct !== undefined && !p.local?.cache ? LEVEL_TEXT[pvcLevel(p.pct)] : undefined
 					},
 					{ text: p.live ? fmtGrowth(p.growth) : DASH },
 					{
@@ -226,8 +245,9 @@
 					}
 				]
 			};
-		})
-	);
+		});
+	const pvcRows = $derived(claimRows(pvcList));
+	const localRows = $derived(claimRows(localList));
 
 	const scoped = (subtitle: string) =>
 		history ? `${m.storage_an_at_end()} ${subtitle}` : subtitle;
@@ -265,16 +285,18 @@
 				showAll: (count: string) => m.storage_an_show_all_osds({ count })
 			};
 		}
+		const local = dim === 'local';
 		return {
-			rows: pvcRows,
-			state: pvcs.state,
-			subtitle: scoped(m.storage_an_sub_pvc()),
+			rows: local ? localRows : pvcRows,
+			state: local ? locals.state : pvcs.state,
+			subtitle: scoped(local ? m.storage_an_sub_local() : m.storage_an_sub_pvc()),
 			headers: [
 				{ text: m.storage_col_used() },
 				{ text: m.storage_col_growth() },
 				{ text: m.storage_col_full_in(), minor: true }
 			],
-			showAll: (count: string) => m.storage_an_show_all_pvcs({ count })
+			showAll: (count: string) =>
+				local ? m.storage_an_show_all_local({ count }) : m.storage_an_show_all_pvcs({ count })
 		};
 	});
 
@@ -285,12 +307,19 @@
 	const picked = $derived<Record<Dim, string | undefined>>({
 		pool: pickFrom(poolRows, selected.pool),
 		osd: pickFrom(osdRows, selected.osd),
-		pvc: pickFrom(pvcRows, selected.pvc)
+		pvc: pickFrom(pvcRows, selected.pvc),
+		local: pickFrom(localRows, selected.local)
 	});
 
 	const pool = $derived(poolList.find((p) => p.name === picked.pool));
 	const osd = $derived(osdList.find((o) => o.id === picked.osd));
-	const pvc = $derived(pvcList.find((p) => p.key === picked.pvc));
+	// The PVC view and the Local view share one detail: a claim, on Ceph or on a local disk.
+	const pvc = $derived(
+		dim === 'local'
+			? localList.find((p) => p.key === picked.local)
+			: pvcList.find((p) => p.key === picked.pvc)
+	);
+	const claimState = $derived(dim === 'local' ? locals.state : pvcs.state);
 	const poolPvcs = $derived(pool ? pvcList.filter((p) => p.poolId === pool.id) : []);
 
 	const heading = $derived.by(() => {
@@ -321,7 +350,7 @@
 			};
 		}
 		return {
-			kind: m.storage_an_kind_pvc(),
+			kind: dim === 'local' ? m.storage_an_kind_local() : m.storage_an_kind_pvc(),
 			name: pvc?.name,
 			chip: pvc ? workspaceOf(pvc.namespace) : undefined,
 			line: pvc ? [pvc.storageClass, ...pvc.accessModes].join(' · ') : undefined,
@@ -332,9 +361,18 @@
 					: notMounted(pvc)
 						? m.storage_an_not_mounted({ ago: fmtAgo(pvc.lastSeenAgo ?? 0) })
 						: undefined,
-			loading: pvcs.state === 'loading'
+			loading: claimState === 'loading'
 		};
 	});
+
+	const metrics = $derived([
+		{ value: 'pool' as const, label: m.storage_an_dim_pools() },
+		{ value: 'osd' as const, label: m.storage_an_dim_osds() },
+		{ value: 'pvc' as const, label: m.storage_an_dim_pvcs() },
+		...(hasLocal || dim === 'local'
+			? [{ value: 'local' as const, label: m.storage_an_dim_local() }]
+			: [])
+	]);
 
 	const noRows = $derived(view.state !== 'loading' && view.rows.length === 0);
 </script>
@@ -344,11 +382,7 @@
 		title={m.storage_an_ranking()}
 		subtitle={view.subtitle}
 		bind:metric={dim}
-		metrics={[
-			{ value: 'pool', label: m.storage_an_dim_pools() },
-			{ value: 'osd', label: m.storage_an_dim_osds() },
-			{ value: 'pvc', label: m.storage_an_dim_pvcs() }
-		]}
+		{metrics}
 		axisLabel={m.storage_an_col_name()}
 		headers={view.headers}
 		rows={view.rows}
@@ -399,13 +433,14 @@
 				{/if}
 			{/key}
 		{:else}
-			{#key picked.pvc}
+			{#key picked[dim]}
 				{#if history}
-					<PvcHistory {client} {pvc} state={pvcs.state} {start} {end} {windowLabel} />
+					<PvcHistory {client} {pvc} state={claimState} {start} {end} {windowLabel} />
 				{:else}
 					<PvcNow
 						{pvc}
-						state={pvcs.state}
+						state={claimState}
+						local={dim === 'local'}
 						workspace={pvc ? namespaceToWorkspace[pvc.namespace] : undefined}
 					/>
 				{/if}

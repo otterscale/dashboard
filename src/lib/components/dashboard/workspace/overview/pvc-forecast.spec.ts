@@ -55,6 +55,19 @@ describe('fillingFirst', () => {
 		expect(fillingFirst([volume('a', 41, null)])[0]?.percent).toBeCloseTo(41);
 	});
 
+	it('puts a cache last, without a forecast, however full it is', () => {
+		const rows = fillingFirst([
+			{ ...volume('kv-cache', 100, 5), local: true, cache: true },
+			{ ...volume('models', 60, null), local: true },
+			volume('data', 20, null)
+		]);
+		expect(rows.map((row) => [row.name, row.fullInDays, row.local, row.cache])).toEqual([
+			['models', null, true, false],
+			['data', null, false, false],
+			['kv-cache', null, true, true]
+		]);
+	});
+
 	it('skips a volume without a capacity', () => {
 		expect(fillingFirst([{ name: 'x', capacity: 0, used: 0, growthPerDay: null }])).toEqual([]);
 	});

@@ -76,6 +76,7 @@
 		pool: undefined,
 		osd: undefined,
 		pvc: undefined,
+		local: undefined,
 		[initial.dim]: initial.sel
 	});
 	let historyRange = $state<TimeRange>(initial.range);

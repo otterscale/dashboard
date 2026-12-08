@@ -14,7 +14,8 @@ export const HEADER_QUERIES = {
 	version: 'count by (ceph_version) (ceph_mon_metadata)',
 	hosts: 'count(count by (hostname) (ceph_osd_metadata))',
 	osds: `count(${perDaemon('ceph_osd_metadata')})`,
-	name: 'max by (cluster, namespace) (ceph_health_status)'
+	name: 'max by (cluster, namespace) (ceph_health_status)',
+	localNodes: 'count(count by (node) (topolvm_volumegroup_size_bytes))'
 };
 
 const detail = 'max by (name, severity) (ceph_health_detail)';
@@ -64,6 +65,36 @@ export const CAPACITY_QUERIES = {
 	osdHost: 'max by (ceph_daemon, hostname) (ceph_osd_metadata)',
 	nearfull: 'max(ceph_osd_nearfull_ratio)',
 	full: 'max(ceph_osd_full_ratio)'
+};
+
+// PVCs on a StorageClass served by TopoLVM: the aiDAPTIV drives, one volume group per node.
+const LOCAL_CLAIMS =
+	'max by (namespace, persistentvolumeclaim) (kube_persistentvolumeclaim_info' +
+	' * on (storageclass) group_left () max by (storageclass) (kube_storageclass_info{provisioner="topolvm.io"}))';
+
+/** Restricts a per-claim query to the claims on local disks. */
+export const onLocalClaims = (query: string) =>
+	`(${query}) * on (namespace, persistentvolumeclaim) group_left () (${LOCAL_CLAIMS})`;
+
+/**
+ * The node each claim's volume is on. Kubernetes exports no such series; kubelet's own node
+ * label says it for any volume a Pod has mounted in the past 7 days.
+ */
+export const CLAIM_NODES =
+	'max by (namespace, persistentvolumeclaim, node) (last_over_time(kubelet_volume_stats_capacity_bytes[7d]))';
+
+/** A node's volume groups, one series per device class. Absent unless TopoLVM's PodMonitor is on. */
+export const LOCAL_POOL_QUERIES = {
+	size: 'max by (node, device_class) (topolvm_volumegroup_size_bytes)',
+	available: 'max by (node, device_class) (topolvm_volumegroup_available_bytes)'
+};
+
+export const LOCAL_QUERIES = {
+	...LOCAL_POOL_QUERIES,
+	requested: onLocalClaims(
+		'max by (namespace, persistentvolumeclaim) (kube_persistentvolumeclaim_resource_requests_storage_bytes)'
+	),
+	nodes: onLocalClaims(CLAIM_NODES)
 };
 
 export const DAEMON_QUERIES = {

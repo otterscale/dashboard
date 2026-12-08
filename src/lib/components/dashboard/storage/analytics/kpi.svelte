@@ -35,7 +35,7 @@
 		{#if state === 'loading'}
 			<Skeleton class="h-8 w-20" />
 			<span class="mt-2.5 block h-1.5" aria-hidden="true"></span>
-			<div class="mt-2 min-h-8"><Skeleton class="h-3 w-28" /></div>
+			<div class="mt-2 min-h-4"><Skeleton class="h-3 w-28" /></div>
 		{:else}
 			{@render loaded()}
 		{/if}
@@ -51,8 +51,8 @@
 		<!-- A sliver is kept for a value near zero, so the bar never reads as missing. -->
 		<Meter class="mt-2.5" value={Math.max(0.6, bar)} {mark} />
 	{/if}
-	<!-- Two lines held for every note, so the values line up whatever the notes say. -->
-	<p class="mt-2 line-clamp-2 min-h-8 text-xs leading-4 text-muted-foreground" title={note}>
+	<!-- Notes are written to fit one line; one that does not wraps to two at most. -->
+	<p class="mt-2 line-clamp-2 min-h-4 text-xs leading-4 text-muted-foreground" title={note}>
 		{note}
 	</p>
 {/snippet}

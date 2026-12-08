@@ -24,30 +24,45 @@ export type VolumeReading = {
 	capacity: number;
 	used: number;
 	growthPerDay: number | null;
+	/** On a local disk (outside Ceph). */
+	local?: boolean;
+	/** A model's KV cache: full by design, since it evicts what is oldest. */
+	cache?: boolean;
 };
 
-export type VolumeRow = { name: string; percent: number; fullInDays: number | null };
+export type VolumeRow = {
+	name: string;
+	percent: number;
+	fullInDays: number | null;
+	local: boolean;
+	cache: boolean;
+};
 
 /**
  * The volumes closest to full: those with a forecast inside 30 days first, soonest first, then
- * the rest by how full they are.
+ * the rest by how full they are. A cache is full by design, so it has no forecast and comes
+ * after every volume that can really run out.
  */
 export function fillingFirst(volumes: VolumeReading[], limit = 3): VolumeRow[] {
 	return volumes
 		.filter((volume) => volume.capacity > 0)
 		.map((volume) => {
+			const cache = volume.cache ?? false;
 			const days =
-				volume.growthPerDay === null
+				cache || volume.growthPerDay === null
 					? null
 					: daysUntilFull(volume.capacity, volume.used, volume.growthPerDay);
 			return {
 				name: volume.name,
 				percent: (100 * volume.used) / volume.capacity,
-				fullInDays: days !== null && days <= FULL_SOON_DAYS ? days : null
+				fullInDays: days !== null && days <= FULL_SOON_DAYS ? days : null,
+				local: volume.local ?? false,
+				cache
 			};
 		})
 		.sort(
 			(a, b) =>
+				Number(a.cache) - Number(b.cache) ||
 				(a.fullInDays ?? Infinity) - (b.fullInDays ?? Infinity) ||
 				b.percent - a.percent ||
 				a.name.localeCompare(b.name)

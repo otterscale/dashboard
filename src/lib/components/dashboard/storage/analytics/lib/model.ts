@@ -1,5 +1,5 @@
-// Pure calculations behind Storage Analytics: the pool, OSD and PVC lists the ranking and the
-// detail read, their sort orders, threshold levels and the joins between PVCs and pools.
+// Pure calculations behind Storage Analytics: the pool, OSD, PVC and local volume lists the
+// ranking and the detail read, their sort orders, threshold levels and the joins between PVCs and pools.
 // No PromQL and no strings here; the cards format what these return.
 
 import type { Sample } from '$lib/components/dashboard/kit/fetch';
@@ -15,9 +15,10 @@ import {
 	type Service,
 	serviceOf
 } from '../../overview/ceph';
+import { isCacheVolume } from '../../overview/local';
 
-export type Dim = 'pool' | 'osd' | 'pvc';
-export const DIMS: Dim[] = ['pool', 'osd', 'pvc'];
+export type Dim = 'pool' | 'osd' | 'pvc' | 'local';
+export const DIMS: Dim[] = ['pool', 'osd', 'pvc', 'local'];
 
 /** Named query results, as `fetchInstant` returns them. */
 export type Results<K extends string = string> = Record<K, Sample[]>;
@@ -256,6 +257,15 @@ export type PvcItem = {
 	accessModes: string[];
 	created?: number;
 	mountedBy: string[];
+	/** Only for a volume on a local disk: where it is, and how much of that node's disks is left. */
+	local?: {
+		/** Unknown for a volume no Pod has mounted in the past 7 days. */
+		node?: string;
+		nodeSize?: number;
+		nodeFree?: number;
+		/** A model's KV cache: full by design, so neither its share nor a Full in is a warning. */
+		cache: boolean;
+	};
 };
 
 /** The pool that holds a Ceph CSI volume: RBD names the pool, CephFS the filesystem's data pool. */
@@ -337,7 +347,45 @@ export function buildPvcs(r: Results): PvcItem[] {
 		};
 	});
 	// Those that fill first; then the fullest; then those kubelet never reported, by name.
-	return sortByFullIn(pvcs, (a, b) => (b.pct ?? -1) - (a.pct ?? -1) || a.key.localeCompare(b.key));
+	return sortByFullIn(pvcs, fillOrder);
+}
+
+const fillOrder = (a: PvcItem, b: PvcItem) =>
+	(b.pct ?? -1) - (a.pct ?? -1) || a.key.localeCompare(b.key);
+
+/**
+ * The volumes on local disks: the PVC list of a TopoLVM StorageClass, each with its node and
+ * that node's volume groups. A cache fills up and evicts, so it gets no Full in.
+ */
+export function buildLocalVolumes(r: Results): PvcItem[] {
+	const nodeOf = new Map(
+		(r.nodes ?? []).map((s) => [
+			claimKey(s.labels.namespace, s.labels.persistentvolumeclaim),
+			s.labels.node
+		])
+	);
+	const sumByNode = (samples: Sample[] | undefined) => {
+		const map = new Map<string, number>();
+		for (const s of samples ?? []) map.set(s.labels.node, (map.get(s.labels.node) ?? 0) + s.value);
+		return map;
+	};
+	const size = sumByNode(r.size);
+	const free = sumByNode(r.available);
+	const volumes = buildPvcs(r).map((pvc): PvcItem => {
+		const node = nodeOf.get(pvc.key);
+		const cache = isCacheVolume(pvc.name);
+		return {
+			...pvc,
+			fullIn: cache ? undefined : pvc.fullIn,
+			local: {
+				node,
+				nodeSize: node === undefined ? undefined : size.get(node),
+				nodeFree: node === undefined ? undefined : free.get(node),
+				cache
+			}
+		};
+	});
+	return sortByFullIn(volumes, fillOrder);
 }
 
 /** Whether a PVC's sizes are only from an earlier mount. */

@@ -4,6 +4,7 @@ import type { Sample } from '$lib/components/dashboard/kit/fetch';
 
 import { DAY, GIB, MIB } from '../../overview/ceph';
 import {
+	buildLocalVolumes,
 	buildOsds,
 	buildPools,
 	buildPvcs,
@@ -227,6 +228,56 @@ describe('buildPvcs', () => {
 	it('counts files only where the volume reports inodes', () => {
 		expect(filesOf(byName('pg'))).toMatchObject({ kind: 'count', used: 3686, total: 6_553_600 });
 		expect(filesOf(byName('model-cache'))).toEqual({ kind: 'none' });
+	});
+});
+
+describe('buildLocalVolumes', () => {
+	const k = (ns: string, name: string) => ({ namespace: ns, persistentvolumeclaim: name });
+	const claim = (name: string) => s({ ...k('ai', name), storageclass: 'aidaptiv-cache' });
+	const cache = 'glm-kserve-686866ddf4-snv6b-kv-cache-secondary-0';
+	const volumes = buildLocalVolumes({
+		claims: [claim(cache), claim('models-nvme'), claim('unmounted')],
+		used: [s(k('ai', cache), 100 * GIB), s(k('ai', 'models-nvme'), 50 * GIB)],
+		capacity: [s(k('ai', cache), 100 * GIB), s(k('ai', 'models-nvme'), 100 * GIB)],
+		live: [s(k('ai', cache), 100 * GIB), s(k('ai', 'models-nvme'), 50 * GIB)],
+		perDay: [s(k('ai', cache), 5 * GIB), s(k('ai', 'models-nvme'), 5 * GIB)],
+		nodes: [s({ ...k('ai', cache), node: 'n2' }), s({ ...k('ai', 'models-nvme'), node: 'n1' })],
+		size: [
+			s({ node: 'n1', device_class: 'aidaptiv' }, 10 * GIB),
+			s({ node: 'n1', device_class: 'other' }, 6 * GIB),
+			s({ node: 'n2', device_class: 'aidaptiv' }, 10 * GIB)
+		],
+		available: [
+			s({ node: 'n1', device_class: 'aidaptiv' }, 4 * GIB),
+			s({ node: 'n1', device_class: 'other' }, 1 * GIB),
+			s({ node: 'n2', device_class: 'aidaptiv' }, 0)
+		]
+	});
+	const byName = (name: string) => volumes.find((v) => v.name === name);
+
+	it('places a volume on its node, with what is left of that node', () => {
+		expect(byName('models-nvme')?.local).toEqual({
+			node: 'n1',
+			nodeSize: 16 * GIB,
+			nodeFree: 5 * GIB,
+			cache: false
+		});
+	});
+
+	it('gives a cache no Full in, so a volume that can run out ranks above it', () => {
+		expect(byName(cache)?.local?.cache).toBe(true);
+		expect(byName(cache)?.fullIn).toBeUndefined();
+		expect(byName('models-nvme')?.fullIn).toBeCloseTo(10);
+		expect(volumes.map((v) => v.name)).toEqual(['models-nvme', cache, 'unmounted']);
+	});
+
+	it('leaves the node unknown for a volume never mounted', () => {
+		expect(byName('unmounted')?.local).toEqual({
+			node: undefined,
+			nodeSize: undefined,
+			nodeFree: undefined,
+			cache: false
+		});
 	});
 });
 
