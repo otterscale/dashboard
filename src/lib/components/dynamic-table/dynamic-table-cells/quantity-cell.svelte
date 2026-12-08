@@ -48,6 +48,6 @@
 	{:else if metadata.type === 'discrete'}
 		<!-- Discrete quantity in Kubernetes: integer with optional binary prefix  -->
 		{@const { value, unit } = formatWithBinarySuffix(quantityToBytes(data, metadata.baseUnit))}
-		{`${value.toFixed(0)} ${unit}`}
+		{`${Number(value.toFixed(2))} ${unit}`}
 	{/if}
 {/if}
