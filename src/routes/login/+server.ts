@@ -7,7 +7,8 @@ import { keycloakUiLocale } from '$lib/server/keycloak-locale';
 import { isSecure } from '$lib/server/session';
 
 export async function GET(event: RequestEvent): Promise<Response> {
-	const state = generateState();
+	// `.retry` marks a login restarted by the callback, so it restarts only once.
+	const state = generateState() + (event.url.searchParams.has('retry') ? '.retry' : '');
 	const codeVerifier = generateCodeVerifier();
 
 	event.cookies.set('OS_STATE', state, {
