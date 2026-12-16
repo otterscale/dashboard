@@ -685,6 +685,7 @@
 	"license_description_ee": "Manage and monitor the Phison HCI cluster license.",
 	"license_no_license": "No License Installed",
 	"license_no_license_description": "No cluster license has been installed yet. Upload a license file to activate your cluster.",
+	"license_setup_admin_only": "Only a cluster administrator can install a license. Ask your administrator to upload one, then come back to this page.",
 	"license_upload": "Upload License",
 	"license_upload_description": "Upload a .lic license file to activate your cluster.",
 	"license_upload_btn": "Upload .lic File",

@@ -685,6 +685,7 @@
 	"license_description_ee": "管理並監控 Phison HCI 叢集授權。",
 	"license_no_license": "尚未安裝授權",
 	"license_no_license_description": "目前尚未安裝任何叢集授權，請上傳授權檔案以啟用您的叢集。",
+	"license_setup_admin_only": "只有叢集管理員可以安裝授權。請聯絡您的管理員上傳授權後，再回到此頁面。",
 	"license_upload": "上傳授權",
 	"license_upload_description": "上傳 .lic 授權檔案以啟用您的叢集。",
 	"license_upload_btn": "上傳 .lic 檔案",
