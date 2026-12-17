@@ -27,6 +27,7 @@
 		classifyThreshold,
 		DCGM_GPU_MEMORY_TOTAL_BYTES,
 		DCGM_GPU_MEMORY_USED_BYTES,
+		dcgmMemoryPerCard,
 		deviceClassLabel,
 		fetchCombinedInstantOrNull,
 		type GpuGovernance,
@@ -177,8 +178,9 @@
 	// emits them while a vGPU container runs.
 	const GPU_QUERIES = {
 		// Labelled hostname/UUID/modelName/device — the anchor every other DCGM series joins to.
-		total: DCGM_GPU_MEMORY_TOTAL_BYTES,
-		used: DCGM_GPU_MEMORY_USED_BYTES,
+		// One series per card: the per-card table is keyed by UUID and crashes on a repeat.
+		total: dcgmMemoryPerCard(DCGM_GPU_MEMORY_TOTAL_BYTES),
+		used: dcgmMemoryPerCard(DCGM_GPU_MEMORY_USED_BYTES),
 		util: 'DCGM_FI_DEV_GPU_UTIL',
 		// Drops below boost when the card throttles; next to temperature it separates
 		// "hot and slowing down" from "hot but fine".

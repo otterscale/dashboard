@@ -1,6 +1,7 @@
 import {
 	DCGM_GPU_MEMORY_TOTAL_BYTES,
 	DCGM_GPU_MEMORY_USED_BYTES,
+	dcgmMemoryPerCard,
 	escapePromqlStringLiteral,
 	LIVE_PODS
 } from '$lib/prometheus';
@@ -153,6 +154,10 @@ export function namespaceTrendQuery(metric: 'cpu' | 'memory' | 'gpu' | 'restarts
 	}
 }
 
+/** Scope every DCGM metric in an expression to one node. */
+const onHost = (expr: string, node: string) =>
+	expr.replace(/DCGM_FI_DEV_\w+/g, (metric) => `${metric}{hostname=${q(node)}}`);
+
 /** Node detail (Now): the five number cards. */
 export function nodeKpiQueries(node: string, instance: string | undefined): Record<string, string> {
 	const n = q(node);
@@ -167,9 +172,10 @@ export function nodeKpiQueries(node: string, instance: string | undefined): Reco
 		cpuAlloc: `sum(kube_node_status_allocatable{resource="cpu",node=${n}})`,
 		memUsed: `sum(container_memory_working_set_bytes{${REAL},node=${n}})`,
 		memAlloc: `sum(kube_node_status_allocatable{resource="memory",node=${n}})`,
-		gpuCap: `sum(${DCGM_GPU_MEMORY_TOTAL_BYTES.replace(/DCGM_FI_DEV_FB_(\w+)/g, `DCGM_FI_DEV_FB_$1{hostname=${n}}`)})`,
-		gpuCards: `count(DCGM_FI_DEV_GPU_UTIL{hostname=${n}})`,
-		gpuModel: `count by (modelName) (DCGM_FI_DEV_GPU_UTIL{hostname=${n}})`,
+		gpuCap: `sum(${dcgmMemoryPerCard(onHost(DCGM_GPU_MEMORY_TOTAL_BYTES, node))})`,
+		// Counted on memory, not utilization, which DCGM does not report for a card in MIG mode.
+		gpuCards: `count(count by (UUID) (DCGM_FI_DEV_FB_USED{hostname=${n}}))`,
+		gpuModel: `count by (modelName) (DCGM_FI_DEV_FB_USED{hostname=${n}})`,
 		gpuAlloc: `sum(hami_gpu_memory_allocated_bytes{node=${n}})`,
 		pods: `sum(kube_pod_status_phase{phase="Running"} * on (namespace, pod) group_left () kube_pod_info{node=${n}})`,
 		podsAlloc: `sum(kube_node_status_allocatable{resource="pods",node=${n}})`,
@@ -179,8 +185,7 @@ export function nodeKpiQueries(node: string, instance: string | undefined): Reco
 
 /** Per card on one node: capacity, use and the model, keyed by `device_uuid`. */
 export function nodeGpuQueries(node: string): Record<string, string> {
-	const host = (expr: string) =>
-		dcgmByDevice(expr.replace(/(DCGM_FI_DEV_\w+)/g, `$1{hostname=${q(node)}}`));
+	const host = (expr: string) => dcgmByDevice(dcgmMemoryPerCard(onHost(expr, node)));
 	return {
 		gpuTotal: host(DCGM_GPU_MEMORY_TOTAL_BYTES),
 		gpuUsed: host(DCGM_GPU_MEMORY_USED_BYTES),

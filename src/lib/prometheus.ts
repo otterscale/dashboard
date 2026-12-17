@@ -648,6 +648,17 @@ export const DCGM_GPU_MEMORY_TOTAL_BYTES =
  */
 export const DCGM_GPU_MEMORY_USED_BYTES = 'DCGM_FI_DEV_FB_USED * (1024 * 1024)';
 
+const DCGM_CARD_LABELS = 'hostname, UUID, modelName, device, gpu';
+
+/**
+ * One series per physical card from a DCGM frame-buffer expression. DCGM can report a card's UUID
+ * more than once: a second dcgm-exporter scrape repeats each series (`max` folds the copies), and
+ * a card in MIG mode has one series per GPU instance (`sum` adds the parts).
+ */
+export function dcgmMemoryPerCard(expr: string): string {
+	return `sum by (${DCGM_CARD_LABELS}) (max by (${DCGM_CARD_LABELS}, GPU_I_ID) (${expr}))`;
+}
+
 /**
  * TopoLVM device class backing the AI100 drive. `lvmd.deviceClasses` is a list, so queries name
  * the class explicitly rather than summing whatever else is configured.

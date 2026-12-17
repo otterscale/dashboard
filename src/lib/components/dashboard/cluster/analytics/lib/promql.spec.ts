@@ -4,6 +4,7 @@ import {
 	averaged,
 	hamiWorkload,
 	inNamespace,
+	nodeKpiQueries,
 	nodePodQueries,
 	q,
 	restartBucketsQuery,
@@ -46,6 +47,16 @@ describe('nodePodQueries', () => {
 		expect(queries.gpuTotal).toContain('"device_uuid", "$1", "UUID"');
 		expect(queries.gpuTotal).toContain('DCGM_FI_DEV_FB_RESERVED{hostname="gpu-01"}');
 		expect(queries.gpuUsed).toContain('DCGM_FI_DEV_FB_USED{hostname="gpu-01"}');
+	});
+
+	it('folds repeated scrapes and adds up MIG instances, one series per card', () => {
+		const perCard =
+			'sum by (hostname, UUID, modelName, device, gpu) (max by (hostname, UUID, modelName, device, gpu, GPU_I_ID) (';
+		expect(nodePodQueries('gpu-01').gpuTotal).toContain(perCard);
+		expect(nodePodQueries('gpu-01').gpuUsed).toContain(perCard);
+		const kpis = nodeKpiQueries('gpu-01', undefined);
+		expect(kpis.gpuCap).toContain(perCard);
+		expect(kpis.gpuCards).toBe('count(count by (UUID) (DCGM_FI_DEV_FB_USED{hostname="gpu-01"}))');
 	});
 });
 
