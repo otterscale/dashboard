@@ -370,6 +370,9 @@
 								bind:selected={selectedModel}
 								bind:tab={rankTab}
 								deployHref={modelServiceHref}
+								workspaces={currentWorkspace && defaultNamespace
+									? { [defaultNamespace]: currentWorkspace }
+									: undefined}
 								onLonger={analyticsRange.kind === 'relative' && analyticsRange.minutes < 10080
 									? longerAnalyticsRange
 									: undefined}

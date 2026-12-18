@@ -6,6 +6,7 @@
 
 	import { page } from '$app/state';
 	import { Chip } from '$lib/components/dashboard/kit';
+	import { namespaceName } from '$lib/components/dashboard/kit/format';
 	import type { RankMetric } from '$lib/components/dashboard/kit/ranking-card.svelte';
 	import { m } from '$lib/messages';
 
@@ -117,17 +118,24 @@
 	// The node the detail asks about: none until one is picked and the instance map is in.
 	const nodeSubject = $derived(instancesKnown ? selectedNode : undefined);
 	const instance = $derived(nodeSubject ? nodeToInstance[nodeSubject] : undefined);
+
+	// The picked namespace, named by its workspace when it has one.
+	const selectedWorkspace = $derived(
+		selectedNamespace ? namespaceToWorkspace[selectedNamespace] : undefined
+	);
+	const selectedName = $derived(
+		selectedNamespace ? namespaceName(selectedNamespace, selectedWorkspace) : undefined
+	);
 </script>
 
-{#snippet heading(label: string, name: string | undefined, chips: string[])}
+{#snippet heading(label: string, name: string | undefined, chips: string[], title = name)}
 	<h2
 		class="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 pt-3 text-xl leading-7 font-[450] tracking-tight"
 	>
 		{label}
 		{#if name}
-			<span
-				class="min-w-0 truncate font-mono text-sm font-normal text-muted-foreground"
-				title={name}>{name}</span
+			<span class="min-w-0 truncate font-mono text-sm font-normal text-muted-foreground" {title}
+				>{name}</span
 			>
 			{#each chips as chip (chip)}
 				<Chip class="self-center">{chip}</Chip>
@@ -187,14 +195,14 @@
 		/>
 		{@render heading(
 			m.analytics_namespace_detail(),
-			selectedNamespace,
-			selectedNamespace
+			selectedName?.primary,
+			selectedName
 				? [
-						namespaceToWorkspace[selectedNamespace]
-							? m.analytics_chip_workspace()
-							: m.analytics_chip_system()
+						selectedName.secondary ??
+							(selectedWorkspace ? m.analytics_chip_workspace() : m.analytics_chip_system())
 					]
-				: []
+				: [],
+			selectedName?.text
 		)}
 		{#if selectedNamespace || !namespacesAnswered}
 			{#key selectedNamespace}

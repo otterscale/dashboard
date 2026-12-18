@@ -27,10 +27,13 @@
 
 	let {
 		cluster,
+		workspace = '',
 		namespace,
 		canViewClusterMetrics = false
 	}: {
 		cluster: string;
+		/** The workspace's name, shown ahead of its namespace. */
+		workspace?: string;
 		namespace: string;
 		canViewClusterMetrics?: boolean;
 	} = $props();
@@ -159,8 +162,12 @@
 <div class="@container flex flex-col gap-4 pb-6">
 	<div class="min-w-0">
 		<h1 class="text-3xl leading-9 font-[350] tracking-tight">{m.workspace_dashboard_title()}</h1>
-		<!-- Which namespace the numbers are for; the cards explain themselves. -->
-		<p class="mt-0.5 flex min-h-5 items-baseline gap-2 text-sm text-muted-foreground">
+		<!-- Which workspace and namespace the numbers are for; the cards explain themselves. -->
+		<p class="mt-0.5 flex min-h-5 min-w-0 items-baseline gap-2 text-sm text-muted-foreground">
+			{#if workspace && workspace !== namespace}
+				<span class="truncate text-foreground" title={workspace}>{workspace}</span>
+				{#if namespace}<span aria-hidden="true">·</span>{/if}
+			{/if}
 			{#if namespace}
 				{m.namespace()}
 				<span class="truncate font-mono text-[0.8125rem] text-foreground" title={namespace}>

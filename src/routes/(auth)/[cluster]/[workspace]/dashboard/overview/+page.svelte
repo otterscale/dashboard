@@ -15,7 +15,7 @@
 			title: m.workspace_dashboard_title(),
 			url: resolve('/(auth)/[cluster]/[workspace]/dashboard/overview', {
 				cluster: page.params.cluster!,
-				workspace: page.data.namespace!
+				workspace: page.params.workspace!
 			})
 		}
 	]);
@@ -40,5 +40,5 @@
 </script>
 
 {#key cluster + workspace + namespace}
-	<WorkspaceDashboard {cluster} {namespace} {canViewClusterMetrics} />
+	<WorkspaceDashboard {cluster} {workspace} {namespace} {canViewClusterMetrics} />
 {/key}
