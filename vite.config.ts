@@ -7,12 +7,13 @@ import { viteStaticCopy } from 'vite-plugin-static-copy';
 import { defineConfig } from 'vitest/config';
 
 import { extraVitePlugins } from './extra-config/vite-config.ts';
+import { sveltekitConfig } from './sveltekit.config.ts';
 
 export default defineConfig({
 	plugins: [
 		...extraVitePlugins(),
 		tailwindcss(),
-		sveltekit(),
+		sveltekit(sveltekitConfig),
 		devtoolsJson(),
 		paraglideVitePlugin({
 			project: './project.inlang',
@@ -22,7 +23,9 @@ export default defineConfig({
 			targets: [
 				{
 					src: 'node_modules/monaco-editor/min/vs',
-					dest: 'monaco-editor'
+					dest: 'monaco-editor',
+					// Keep only `vs/...` of the source path, so it is served at /monaco-editor/vs.
+					rename: { stripBase: 3 }
 				}
 			]
 		})

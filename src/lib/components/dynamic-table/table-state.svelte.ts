@@ -257,7 +257,7 @@ class SearchParametersTableState extends TableStateBase implements TableState {
 	) {
 		// Clone: `page.url` is a read-only reactive source,
 		// and mutating it would change the state without navigating.
-		const url = new SvelteURL(page.url);
+		const url = new SvelteURL(page.url.href);
 		// A live view of `url`, so every edit below lands in `url.href`.
 		const searchParameters = url.searchParams;
 
@@ -317,16 +317,14 @@ class SearchParametersTableState extends TableStateBase implements TableState {
 		if (url.href === page.url.href) return;
 		// The URL is cloned from page.url, so the base path is already applied.
 		// resolve() would double it, and its type doesn't accept query strings.
-		// eslint-disable-next-line svelte/no-navigation-without-resolve
+
 		void goto(url, {
-			replaceState: history === 'replace',
-			// Without this the focus returns to <body>,
-			// losing the column header a keyboard user just activated.
-			keepFocus: true,
-			// Without this every sort or page change jumps back to the top.
-			noScroll: true,
+			replace: history === 'replace',
+			// Without this the focus returns to <body>, losing the column header a keyboard user
+			// just activated, and every sort or page change jumps back to the top.
+			reset: false,
 			// Filtering is client-side; the data prop must survive the navigation.
-			invalidateAll: false
+			refreshAll: false
 		});
 	}
 }

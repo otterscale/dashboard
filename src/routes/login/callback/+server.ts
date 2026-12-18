@@ -1,8 +1,8 @@
 import { type RequestEvent } from '@sveltejs/kit';
 import { decodeIdToken, type OAuth2Tokens } from 'arctic';
 
+import * as env from '$app/env/private';
 import { resolve } from '$app/paths';
-import { env } from '$env/dynamic/private';
 import { cookieMaxAge, cookieName as localeCookieName } from '$lib/paraglide/runtime';
 import { keycloak } from '$lib/server/keycloak';
 import { dashboardLocale, isNewKeycloakLocale } from '$lib/server/keycloak-locale';

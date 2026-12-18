@@ -68,7 +68,12 @@
 						{kind}
 						{resource}
 						onSuccess={(name) => {
-							goto(resolve(`/(auth)/${cluster}/${name}/dashboard/overview`));
+							goto(
+								resolve('/(auth)/[cluster]/[workspace]/dashboard/overview', {
+									cluster,
+									workspace: name
+								})
+							);
 						}}
 					>
 						{#snippet trigger(state)}

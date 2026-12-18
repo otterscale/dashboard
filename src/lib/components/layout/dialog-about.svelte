@@ -2,8 +2,8 @@
 	import SiGithub from '@icons-pack/svelte-simple-icons/icons/SiGithub';
 	import BugIcon from '@lucide/svelte/icons/bug';
 
-	import { version } from '$app/environment';
-	import { env } from '$env/dynamic/public';
+	import { version } from '$app/env';
+	import * as env from '$app/env/public';
 	import LogoImage from '$lib/assets/logo.svg';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';

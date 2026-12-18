@@ -67,7 +67,7 @@
 				: HISTORY_DEFAULT
 		};
 	}
-	const initial = fromUrl(page.url.searchParams);
+	const initial = fromUrl(new URLSearchParams(page.url.search));
 	let selectedTab = $state(initial.tab);
 	let dim = $state<Dim>(initial.dim);
 	let mode = $state(initial.mode);
@@ -99,7 +99,9 @@
 	});
 	$effect(() => {
 		if (!routerReady) return;
-		const url = new URL(page.url);
+		// The address bar, not `page.url`: SvelteKit 3 leaves `page.url` alone on a shallow
+		// navigation, so comparing against it would rewrite the URL forever.
+		const url = new URL(location.href);
 		for (const key of ['tab', 'by', 'sel', 'mode', 'range', 'from', 'to']) {
 			url.searchParams.delete(key);
 		}
@@ -115,8 +117,8 @@
 				}
 			}
 		}
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- same route, only the query changes
-		if (url.search !== page.url.search) replaceState(url, page.state);
+
+		if (url.search !== location.search) replaceState(url, page.state);
 	});
 
 	// The window is for the Performance charts. A window ending "now" is anchored when picked and
