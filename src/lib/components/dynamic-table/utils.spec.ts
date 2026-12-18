@@ -70,6 +70,9 @@ describe('getRatio', () => {
 	it('divides discrete quantities that hold a fraction of a byte', () => {
 		expect(getRatio('34413425459200m', '68826850918400m', 'discrete')).toBe(0.5);
 		expect(getRatio('0', '68826850918400m', 'discrete')).toBe(0);
-		expect(getRatio('1Gi', '100m', 'discrete')).toBeNull();
+		expect(getRatio('32Gi', '68826850918400m', 'discrete')).toBe(0.5);
+		// Dividing after rounding each side to a whole unit would give 2 / 3.
+		expect(getRatio('1500m', '3', 'discrete')).toBe(0.5);
+		expect(getRatio('1Gi', '0', 'discrete')).toBeNull();
 	});
 });
