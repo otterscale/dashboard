@@ -1121,6 +1121,7 @@
 	"analytics_device": "Device",
 	"analytics_this_card": "This card",
 	"analytics_pod_total": "Pod total",
+	"analytics_mig_slice": "MIG slice",
 	"analytics_on_cards": "On {count} GPU(s)",
 	"analytics_workspace_pod": "Workspace / Pod",
 	"analytics_share": "Share",
