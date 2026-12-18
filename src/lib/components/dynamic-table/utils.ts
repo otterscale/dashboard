@@ -124,6 +124,16 @@ const binarySuffixFactors: Record<string, bigint> = {
 };
 
 /**
+ * Convert a scalar to a BigInt, rounding a fraction to the nearest whole number.
+ *
+ * `BigInt(1.5)` throws, and a valid quantity can resolve to a fraction:
+ * Kubernetes stores `64.1Gi` as `68826850918400m`, which is 68826850918.4 bytes.
+ */
+function toWholeNumber(scalar: number | bigint): bigint {
+	return typeof scalar === 'bigint' ? scalar : BigInt(Math.round(scalar));
+}
+
+/**
  * Convert a Kubernetes quantity to a byte count.
  *
  * `baseUnit` is the unit the scalar counts in, for resources not measured in
@@ -133,8 +143,10 @@ const binarySuffixFactors: Record<string, bigint> = {
  * controller enforces, not 88888 GiB.
  */
 function quantityToBytes(quantity: string, baseUnit?: string): bigint {
-	const scalar = BigInt(quantityToScalar(quantity));
-	return baseUnit ? scalar * (binarySuffixFactors[baseUnit] ?? BigInt(1)) : scalar;
+	const scalar = quantityToScalar(quantity);
+	const factor = (baseUnit && binarySuffixFactors[baseUnit]) || BigInt(1);
+	// Multiply a fraction before rounding it: 1.1 counted in Mi is 1.1 MiB, not 1 MiB.
+	return typeof scalar === 'bigint' ? scalar * factor : toWholeNumber(scalar * Number(factor));
 }
 
 function formatWithBinarySuffix(value: bigint): { value: number; unit: string } {
@@ -169,9 +181,8 @@ function formatWithBinarySuffix(value: bigint): { value: number; unit: string } 
  *   (CPU cores, percentages, load averages). Returns a `toFixed` string.
  * - `discrete`: BigInt division with a 10^digits scale factor, downcast
  *   to Number. Use for integer quantities that may exceed 2^53, e.g.
- *   byte counts from storage units (`Ki`, `Mi`, `Gi`, ...). Caller MUST
- *   ensure `quantityToScalar` resolves to integer scalars on this path;
- *   `BigInt("1.5")` throws.
+ *   byte counts from storage units (`Ki`, `Mi`, `Gi`, ...). Operands are
+ *   rounded to whole numbers first.
  *
  * Returns `null` if either operand is `null`, the denominator is zero,
  * or `type` is unrecognized.
@@ -193,10 +204,11 @@ function getRatio(
 	}
 
 	if (type === 'discrete') {
-		if (BigInt(denominatorScalar) === 0n) return null;
+		const wholeNumerator = toWholeNumber(numeratorScalar);
+		const wholeDenominator = toWholeNumber(denominatorScalar);
+		if (wholeDenominator === 0n) return null;
 		return (
-			Number((BigInt(numeratorScalar) * BigInt(10) ** BigInt(digits)) / BigInt(denominatorScalar)) /
-			10 ** digits
+			Number((wholeNumerator * BigInt(10) ** BigInt(digits)) / wholeDenominator) / 10 ** digits
 		);
 	}
 

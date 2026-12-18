@@ -42,11 +42,34 @@ describe('quantityToBytes', () => {
 		expect(formatWithBinarySuffix(quantityToBytes('1.5Gi'))).toEqual({ value: 1.5, unit: 'Gi' });
 		expect(quantityToBytes('0.5k', 'Mi')).toBe(BigInt(500) * MI);
 	});
+
+	// Kubernetes stores 64.1Gi as 68826850918400m, because it is not a whole number of bytes.
+	it('rounds a fraction of a byte to a whole byte', () => {
+		expect(quantityToBytes('68826850918400m')).toBe(BigInt(68_826_850_918));
+		expect(quantityToBytes('64.1Gi')).toBe(quantityToBytes('68826850918400m'));
+		expect(quantityToBytes('1500000u')).toBe(BigInt(2));
+		expect(quantityToBytes('1500000000n')).toBe(BigInt(2));
+		expect(quantityToBytes('1.5')).toBe(BigInt(2));
+	});
+
+	it('keeps a fraction of a base unit', () => {
+		expect(quantityToBytes('1500m', 'Mi')).toBe(BigInt(1536) * BigInt(1024));
+		expect(quantityToBytes('2400000', 'Mi')).toBe(BigInt(2400000) * MI);
+		const { value, unit } = formatWithBinarySuffix(quantityToBytes('1100m', 'Mi'));
+		expect(value).toBeCloseTo(1.1);
+		expect(unit).toBe('Mi');
+	});
 });
 
 describe('getRatio', () => {
 	it('divides decimal discrete quantities', () => {
 		expect(getRatio('1.5Gi', '3Gi', 'discrete')).toBe(0.5);
 		expect(getRatio('768Mi', '1.5Gi', 'discrete')).toBe(0.5);
+	});
+
+	it('divides discrete quantities that hold a fraction of a byte', () => {
+		expect(getRatio('34413425459200m', '68826850918400m', 'discrete')).toBe(0.5);
+		expect(getRatio('0', '68826850918400m', 'discrete')).toBe(0);
+		expect(getRatio('1Gi', '100m', 'discrete')).toBeNull();
 	});
 });
