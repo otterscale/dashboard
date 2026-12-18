@@ -15,8 +15,12 @@ export function buildResourceDetailUrl(
 	if (apiResource.namespaced) {
 		query += `&namespace=${namespace}`;
 	}
-	return resolve(
-		`/(auth)/${page.params.cluster}/${page.params.workspace}/resources/${name}${query}`
+	return (
+		resolve('/(auth)/[cluster]/[workspace]/resources/[name]', {
+			cluster: page.params.cluster ?? '',
+			workspace: page.params.workspace ?? '',
+			name
+		}) + query
 	);
 }
 

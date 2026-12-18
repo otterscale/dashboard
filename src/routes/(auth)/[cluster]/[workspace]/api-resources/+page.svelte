@@ -194,15 +194,15 @@
 	});
 
 	function selectAPIResource(apiResource: APIResource, replaceState = false): void {
-		const url = new URL(page.url);
+		const url = new URL(page.url.href);
 		url.searchParams.set('group', apiResource.group);
 		url.searchParams.set('version', apiResource.version);
 		url.searchParams.set('kind', apiResource.kind);
 		url.searchParams.set('resource', apiResource.resource);
 
 		if (url.href === page.url.href) return;
-		// eslint-disable-next-line svelte/no-navigation-without-resolve
-		void goto(url, { replaceState, keepFocus: true, noScroll: true, invalidateAll: false });
+
+		void goto(url, { replace: replaceState, reset: false, refreshAll: false });
 	}
 
 	const groupedMainAPIResources = $derived(

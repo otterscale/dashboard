@@ -2,7 +2,7 @@ import { sha256 } from '@oslojs/crypto/sha2';
 import { encodeBase32LowerCaseNoPadding, encodeHexLowerCase } from '@oslojs/encoding';
 import type { Cookies } from '@sveltejs/kit';
 
-import { env } from '$env/dynamic/public';
+import * as env from '$app/env/public';
 
 import { redis } from './redis';
 

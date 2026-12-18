@@ -78,7 +78,8 @@
 	);
 	// The tab is in the URL (`?tab=usage`), and so is Usage's state, so a reload or a shared link
 	// opens the same view and selection.
-	const initial = page.url.searchParams;
+	// A copy: `page.url` and its search params are read-only.
+	const initial = new URLSearchParams(page.url.search);
 	const TABS = ['overview', 'analytics', 'usage'];
 	let selectedTab = $state(
 		TABS.includes(initial.get('tab') ?? '') ? initial.get('tab')! : 'overview'
@@ -182,7 +183,9 @@
 	afterNavigate(() => (routerReady = true));
 	$effect(() => {
 		if (!routerReady) return;
-		const url = new URL(page.url);
+		// The address bar, not `page.url`: SvelteKit 3 leaves `page.url` alone on a shallow
+		// navigation, so comparing against it would rewrite the URL forever.
+		const url = new URL(location.href);
 		for (const key of ['tab', ...ANALYTICS_PARAM_KEYS, ...USAGE_PARAM_KEYS]) {
 			url.searchParams.delete(key);
 		}
@@ -203,8 +206,8 @@
 				url.searchParams.set(k, v);
 			}
 		}
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- same route, only the query changes
-		if (url.search !== page.url.search) replaceState(url, page.state);
+
+		if (url.search !== location.search) replaceState(url, page.state);
 	});
 
 	const inAnalytics = $derived(selectedTab === 'analytics');

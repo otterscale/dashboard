@@ -148,7 +148,7 @@
 
 		const workspace = workspaces[index];
 		const name = workspace.metadata?.name ?? '';
-		goto(resolve(`/(auth)/${cluster}/${name}/dashboard/overview`));
+		goto(resolve('/(auth)/[cluster]/[workspace]/dashboard/overview', { cluster, workspace: name }));
 		toast.success(m.switch_workspace({ name: name }));
 	}
 
@@ -225,9 +225,12 @@
 					>
 						<Button
 							href={activeWorkspace
-								? resolve(
-										`/(auth)/${cluster}/${activeWorkspace.metadata?.name}/resources/${activeWorkspace.metadata?.name}?group=tenant.otterscale.io&version=v1alpha1&kind=Workspace&resource=workspaces`
-									)
+								? resolve('/(auth)/[cluster]/[workspace]/resources/[name]', {
+										cluster,
+										workspace: activeWorkspace.metadata?.name ?? '',
+										name: activeWorkspace.metadata?.name ?? ''
+									}) +
+									'?group=tenant.otterscale.io&version=v1alpha1&kind=Workspace&resource=workspaces'
 								: undefined}
 							class="group/icon flex aspect-square size-8.5 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground transition"
 							disabled={!activeWorkspace}
@@ -326,7 +329,9 @@
 		resource="workspaces"
 		bind:open={createWorkspaceOpen}
 		onSuccess={(name) => {
-			goto(resolve(`/(auth)/${cluster}/${name}/dashboard/overview`));
+			goto(
+				resolve('/(auth)/[cluster]/[workspace]/dashboard/overview', { cluster, workspace: name })
+			);
 		}}
 	/>
 {/if}

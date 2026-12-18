@@ -1,6 +1,6 @@
 import { redirect } from '@sveltejs/kit';
 
-import { env } from '$env/dynamic/private';
+import * as env from '$app/env/private';
 import type { ClusterMetricsAccess } from '$lib/cluster-metrics-access';
 import { checkClusterMetricsAccess } from '$lib/server/metrics-access';
 

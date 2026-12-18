@@ -1,6 +1,6 @@
 import type { RequestEvent } from '@sveltejs/kit';
 
-import { env } from '$env/dynamic/private';
+import * as env from '$app/env/private';
 
 import { tryRefreshSession } from './refresh';
 import type { Session } from './session';

@@ -1,5 +1,5 @@
 import Redis from 'ioredis';
 
-import { env } from '$env/dynamic/private';
+import * as env from '$app/env/private';
 
 export const redis = new Redis(env.REDIS_URL ?? '', { lazyConnect: true });

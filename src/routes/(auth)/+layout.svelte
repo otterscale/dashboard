@@ -22,10 +22,10 @@
 	import { getContext, onMount, type Snippet } from 'svelte';
 	import { toast } from 'svelte-sonner';
 
+	import * as env from '$app/env/public';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { env } from '$env/dynamic/public';
 	import {
 		NavMain,
 		NavSecondary,
@@ -229,7 +229,10 @@
 		if (labelSelector) urlSearchParameters.set('labelSelector', labelSelector);
 		if (fieldSelector) urlSearchParameters.set('fieldSelector', fieldSelector);
 
-		return resolve(`/(auth)/${activeCluster}/${workspace}?${urlSearchParameters}`);
+		return (
+			resolve('/(auth)/[cluster]/[workspace]', { cluster: activeCluster, workspace }) +
+			`?${urlSearchParameters}`
+		);
 	}
 
 	const navData = $derived({

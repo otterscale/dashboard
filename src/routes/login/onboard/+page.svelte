@@ -1,7 +1,7 @@
 <script lang="ts">
+	import * as env from '$app/env/public';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { env } from '$env/dynamic/public';
 	import { m } from '$lib/messages';
 
 	const harborUrl = env.PUBLIC_HARBOR_URL;

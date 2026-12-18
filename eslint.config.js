@@ -10,15 +10,16 @@ import globals from 'globals';
 import ts from 'typescript-eslint';
 
 import { extraESLintConfigs } from './extra-config/eslint-config.ts';
-import svelteConfig from './svelte.config.js';
+import { sveltekitConfig } from './sveltekit.config.ts';
 
 const gitignorePath = fileURLToPath(new URL('./.gitignore', import.meta.url));
 
+// eslint-plugin-svelte reads the svelte.config.js shape.
 const eslintSvelteConfig = {
-	...svelteConfig,
+	preprocess: sveltekitConfig.preprocess,
+	extensions: sveltekitConfig.extensions,
 	kit: {
-		...svelteConfig.kit,
-		typescript: undefined
+		alias: sveltekitConfig.alias
 	}
 };
 
