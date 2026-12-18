@@ -1121,6 +1121,7 @@
 	"analytics_device": "裝置",
 	"analytics_this_card": "這張卡",
 	"analytics_pod_total": "這個 Pod",
+	"analytics_mig_slice": "MIG 切片",
 	"analytics_on_cards": "共 {count} 張 GPU",
 	"analytics_workspace_pod": "Workspace / Pod",
 	"analytics_share": "佔比",
