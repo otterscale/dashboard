@@ -87,6 +87,24 @@ describe('cardItems', () => {
 	});
 });
 
+describe('a MIG pod', () => {
+	it('carries the profile and utilization of the GPU instance it holds on the card', () => {
+		const [a, b] = buildGpuCards(
+			[card('a', 50 * GIB), card('b', 0)],
+			[{ namespace: 'ns', pod: 'p', uuid: 'a', bytes: 66.5 * GIB }],
+			[{ namespace: 'ns', pod: 'p', uuid: 'a', bytes: 50 * GIB }],
+			[
+				{ namespace: 'ns', pod: 'p', uuid: 'a', profile: '2g.67gb', utilization: 99 },
+				{ namespace: 'ns', pod: 'gone', uuid: 'a', profile: '1g.34gb', utilization: 0 }
+			]
+		);
+		expect(a.pods).toHaveLength(1);
+		expect(a.pods[0].slices).toEqual([{ profile: '2g.67gb', utilization: 99 }]);
+		expect(a.unreported).toEqual([]);
+		expect(b.pods).toEqual([]);
+	});
+});
+
 describe('cardsPerPod', () => {
 	it('counts distinct cards per pod', () => {
 		const counts = cardsPerPod([

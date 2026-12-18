@@ -7,8 +7,9 @@
 	import { CAPACITY_THRESHOLDS } from '$lib/components/dashboard/kit/format';
 	import { m } from '$lib/messages';
 	import {
-		DCGM_GPU_MEMORY_TOTAL_BYTES,
-		DCGM_GPU_MEMORY_USED_BYTES,
+		dcgmCapacityPerCard,
+		dcgmUsedPerCard,
+		dcgmUtilizationPerCard,
 		fetchCombinedInstantOrNull
 	} from '$lib/prometheus';
 	import { cn } from '$lib/utils';
@@ -57,12 +58,13 @@
 	let shown = 0;
 	async function fetch() {
 		const request = ++sent;
-		const total = `sum(${dcgm(DCGM_GPU_MEMORY_TOTAL_BYTES)})`;
+		// Whole cards: a MIG card counts in full, not only the GPU instances carved so far.
+		const total = `sum(${dcgm(dcgmCapacityPerCard())})`;
 		const r = await fetchCombinedInstantOrNull(prometheusDriver, {
 			cardCount: `count(count by (UUID) (${dcgm('DCGM_FI_DEV_FB_USED')}))`,
 			allocatedPct: `100 * sum(sum by (device_uuid) (hami_gpu_memory_allocated_bytes) and on (device_uuid) label_replace(${dcgm('DCGM_FI_DEV_FB_USED')}, "device_uuid", "$1", "UUID", "(.*)")) / ${total}`,
-			usedPct: `100 * sum(${dcgm(DCGM_GPU_MEMORY_USED_BYTES)}) / ${total}`,
-			utilizationPct: `avg(${dcgm('DCGM_FI_DEV_GPU_UTIL')})`
+			usedPct: `100 * sum(${dcgm(dcgmUsedPerCard())}) / ${total}`,
+			utilizationPct: `avg(${dcgm(dcgmUtilizationPerCard())})`
 		});
 		if (request < shown) return;
 		shown = request;

@@ -26,13 +26,29 @@ export type CardInput = {
 /** One pod's share of one card, from HAMi. */
 export type PodShare = { namespace: string; pod: string; uuid: string; bytes: number };
 
+/** One GPU instance of a MIG card and the pod holding it, from HAMi and DCGM. */
+export type PodSlice = {
+	namespace: string;
+	pod: string;
+	uuid: string;
+	/** `2g.67gb` */
+	profile: string;
+	/** The instance's GPU utilization, in percent. */
+	utilization: number;
+};
+
 export type PodOnCard = {
 	namespace: string;
 	pod: string;
 	/** HAMi scheduler allocation on this card. */
 	allocated: number;
-	/** HAMi-core's tracked use on this card; undefined when the container is not reporting. */
+	/**
+	 * The pod's use on this card: HAMi-core's tracked number, or for a MIG pod what DCGM measures
+	 * on its GPU instances. Undefined when neither reports.
+	 */
 	tracked: number | undefined;
+	/** The GPU instances the pod holds here; empty unless the card is in MIG mode. */
+	slices: { profile: string; utilization: number }[];
 };
 
 export type GpuCard = CardInput & {
@@ -62,7 +78,8 @@ export type GpuMeasure = 'usage' | 'allocated';
 export function buildGpuCards(
 	cards: CardInput[],
 	allocations: PodShare[],
-	tracked: PodShare[]
+	tracked: PodShare[],
+	slices: PodSlice[] = []
 ): GpuCard[] {
 	return cards
 		.slice()
@@ -76,7 +93,8 @@ export function buildGpuCards(
 					namespace: a.namespace,
 					pod: a.pod,
 					allocated: 0,
-					tracked: undefined
+					tracked: undefined,
+					slices: []
 				};
 				row.allocated += a.bytes;
 				pods.set(key, row);
@@ -88,10 +106,18 @@ export function buildGpuCards(
 					namespace: t.namespace,
 					pod: t.pod,
 					allocated: 0,
-					tracked: undefined
+					tracked: undefined,
+					slices: []
 				};
 				row.tracked = (row.tracked ?? 0) + t.bytes;
 				pods.set(key, row);
+			}
+			for (const s of slices) {
+				if (s.uuid !== card.uuid) continue;
+				// Only on a pod already known here: an instance with no allocation is a stale series.
+				pods
+					.get(`${s.namespace}/${s.pod}`)
+					?.slices.push({ profile: s.profile, utilization: s.utilization });
 			}
 			const list = [...pods.values()].sort(
 				(a, b) => b.allocated - a.allocated || a.pod.localeCompare(b.pod)

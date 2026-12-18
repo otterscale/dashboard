@@ -16,7 +16,8 @@
 		type CardInput,
 		cardsPerPod,
 		gpuGrid,
-		type PodShare
+		type PodShare,
+		type PodSlice
 	} from '../lib/gpu-cards';
 	import { nodePodQueries } from '../lib/promql';
 	import { OTHER_GROUP, SYSTEM_GROUP, type WorkspacePalette } from '../lib/workspaces';
@@ -73,7 +74,16 @@
 					}));
 			const allocations = share(r.gpuAlloc);
 			const tracked = share(r.gpuTracked);
-			const gpuCards = buildGpuCards(cards, allocations, tracked);
+			const slices: PodSlice[] = r.gpuSlices
+				.filter((s) => s.labels.namespace && s.labels.pod && s.labels.device_uuid)
+				.map((s) => ({
+					namespace: s.labels.namespace,
+					pod: s.labels.pod,
+					uuid: s.labels.device_uuid,
+					profile: s.labels.profile ?? '',
+					utilization: s.value
+				}));
+			const gpuCards = buildGpuCards(cards, allocations, tracked, slices);
 			const cardsOfPod = cardsPerPod(allocations);
 
 			const onNode = new Set(cards.map((c) => c.uuid));
