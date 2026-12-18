@@ -218,9 +218,19 @@
 	// A sort naming a column this table doesn't have is dropped rather than guessed at:
 	// an unknown column means a stale link.
 	const sorting = $derived(tableState.sorting?.filter((entry) => columnIds.has(entry.id)) ?? []);
-	const pagination = $derived<PaginationState>({
-		pageIndex: tableState.pageIndex ?? 0,
-		pageSize: tableState.pageSize ?? PAGE_SIZE
+	const pagination = $derived.by<PaginationState>(() => {
+		const pageSize = tableState.pageSize ?? PAGE_SIZE;
+		// Clamp a stored page beyond the last one (stale link, deleted rows) to the last page.
+		// The stored index is kept: rows arrive in batches, so its page may exist a moment later.
+		// `table` is declared below; this is only read once it exists.
+		const lastPageIndex = Math.max(
+			0,
+			Math.ceil(table.getPrePaginationRowModel().rows.length / pageSize) - 1
+		);
+		return {
+			pageIndex: Math.min(tableState.pageIndex ?? 0, lastPageIndex),
+			pageSize
+		};
 	});
 	const columnVisibility = $derived.by<VisibilityState>(() => {
 		// `??` is doing real work here.
@@ -460,9 +470,7 @@
 	const selectedRows = $derived(table.getFilteredSelectedRowModel().rows);
 
 	// Derived from the rows actually rendered rather than from pageIndex × pageSize,
-	// so the range stays truthful for an empty result set
-	// and for a stored page index beyond the last page.
-	// `autoResetPageIndex: false` lets both happen.
+	// so the range stays truthful for an empty result set.
 	const rowCount = $derived(table.getRowCount());
 	const pageRowCount = $derived(table.getRowModel().rows.length);
 	const rangeStart = $derived(
