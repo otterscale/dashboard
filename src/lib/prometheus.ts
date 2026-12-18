@@ -659,6 +659,82 @@ export function dcgmMemoryPerCard(expr: string): string {
 	return `sum by (${DCGM_CARD_LABELS}) (max by (${DCGM_CARD_LABELS}, GPU_I_ID) (${expr}))`;
 }
 
+/** `metric{...}` from the matchers that are set. */
+function dcgmSeries(metric: string, ...matchers: (string | undefined)[]): string {
+	const set = matchers.filter(Boolean).join(',');
+	return set ? `${metric}{${set}}` : metric;
+}
+
+/** {@link DCGM_GPU_MEMORY_TOTAL_BYTES} with a selector on each of its three series. */
+function dcgmFrameBufferBytes(...matchers: (string | undefined)[]): string {
+	const fb = (part: string) => dcgmSeries(`DCGM_FI_DEV_FB_${part}`, ...matchers);
+	return `(${fb('FREE')} + ${fb('RESERVED')} + ${fb('USED')}) * (1024 * 1024)`;
+}
+
+/** A GPU instance series carries `GPU_I_ID`; a whole card's does not. */
+const MIG_INSTANCE = 'GPU_I_ID!=""';
+const WHOLE_CARD = 'GPU_I_ID=""';
+
+/** Frame buffer in use per card, in bytes: a MIG card's instances added up. */
+export function dcgmUsedPerCard(selector?: string): string {
+	return dcgmMemoryPerCard(`${dcgmSeries('DCGM_FI_DEV_FB_USED', selector)} * (1024 * 1024)`);
+}
+
+/**
+ * Physical frame buffer per card, in bytes, one series per card. `selector` scopes the DCGM
+ * series (see {@link dcgmNodeSelector}).
+ *
+ * A card in MIG mode reports only the GPU instances that exist: DCGM has no series for the card
+ * itself, and its instances add up to less than the card until all of it is carved. Such a card
+ * takes HAMi's `hami_gpu_memory_limit_bytes`, the only series that still names the whole card
+ * (dynamic MIG is HAMi's, so it is there). `deviceMemoryScaling` can inflate that number, which
+ * is why every other card keeps DCGM's own total; without HAMi a MIG card falls back to the sum
+ * of its instances.
+ */
+export function dcgmCapacityPerCard(selector?: string): string {
+	const reported = dcgmMemoryPerCard(dcgmFrameBufferBytes(selector));
+	const carved = `count by (UUID) (${dcgmSeries('DCGM_FI_DEV_FB_USED', MIG_INSTANCE, selector)})`;
+	const limit =
+		'max by (UUID) (label_replace(hami_gpu_memory_limit_bytes, "UUID", "$1", "device_uuid", "(.+)"))';
+	return (
+		`((${reported}) * 0 + on (UUID) group_left () (${limit} and on (UUID) ${carved})` +
+		` or ${reported})`
+	);
+}
+
+/**
+ * GPU utilization per card, in percent, one series per card.
+ *
+ * DCGM has no `DCGM_FI_DEV_GPU_UTIL` for a card in MIG mode; what it has is the share of time
+ * each GPU instance's engine was busy (`DCGM_FI_PROF_GR_ENGINE_ACTIVE`, 0 to 1). A MIG card reads
+ * as its instances weighted by their memory over the whole card, so the part not carved out
+ * counts as idle. Memory stands in for compute slices, which PromQL cannot read from the profile
+ * name: close, not exact (a `3g.135gb` instance is 3/7 of the compute and half the memory).
+ */
+export function dcgmUtilizationPerCard(selector?: string): string {
+	const whole = `max by (${DCGM_CARD_LABELS}) (${dcgmSeries('DCGM_FI_DEV_GPU_UTIL', WHOLE_CARD, selector)})`;
+	const perInstance = (expr: string) => `max by (${DCGM_CARD_LABELS}, GPU_I_ID) (${expr})`;
+	const active = (matcher: string) =>
+		`100 * ${dcgmSeries('DCGM_FI_PROF_GR_ENGINE_ACTIVE', matcher, selector)}`;
+	const carved =
+		`sum by (${DCGM_CARD_LABELS}) (${perInstance(active(MIG_INSTANCE))}` +
+		` * ${perInstance(dcgmFrameBufferBytes(MIG_INSTANCE, selector))})` +
+		` / ${dcgmCapacityPerCard(selector)}`;
+	// A card in MIG mode with nothing carved yet: no utilization series and no instance either.
+	const uncarved = `max by (${DCGM_CARD_LABELS}) (${active(WHOLE_CARD)})`;
+	return `(${whole} or ${carved} or ${uncarved})`;
+}
+
+/** GPU utilization of each GPU instance of a MIG card, in percent, keyed by `UUID` and `GPU_I_ID`. */
+export function dcgmUtilizationPerInstance(selector?: string): string {
+	return `max by (UUID, GPU_I_ID) (100 * ${dcgmSeries('DCGM_FI_PROF_GR_ENGINE_ACTIVE', MIG_INSTANCE, selector)})`;
+}
+
+/** Frame buffer in use on each GPU instance of a MIG card, in bytes, keyed like the above. */
+export function dcgmUsedPerInstance(selector?: string): string {
+	return `max by (UUID, GPU_I_ID) (${dcgmSeries('DCGM_FI_DEV_FB_USED', MIG_INSTANCE, selector)} * (1024 * 1024))`;
+}
+
 /**
  * TopoLVM device class backing the AI100 drive. `lvmd.deviceClasses` is a list, so queries name
  * the class explicitly rather than summing whatever else is configured.
