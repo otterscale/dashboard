@@ -20,6 +20,8 @@
 <script lang="ts">
 	import { type Column, type Row } from '@tanstack/table-core';
 
+	import * as Tooltip from '$lib/components/ui/tooltip/index.js';
+
 	import { formatWithBinarySuffix, quantityToBytes } from '../utils';
 
 	let {
@@ -44,7 +46,16 @@
 {#if data}
 	{#if metadata.type === 'continuous'}
 		<!-- Continuous quantity in Kubernetes: integer without unit  -->
-		{data}
+		<!--
+			Shown as stored, so its length is whatever the resource holds.
+			Truncate it like a text cell, or a long value runs over the next column.
+		-->
+		<Tooltip.Root>
+			<Tooltip.Trigger class="block w-full truncate text-right">
+				{data}
+			</Tooltip.Trigger>
+			<Tooltip.Content class="max-w-sm break-all">{data}</Tooltip.Content>
+		</Tooltip.Root>
 	{:else if metadata.type === 'discrete'}
 		<!-- Discrete quantity in Kubernetes: integer with optional binary prefix  -->
 		{@const { value, unit } = formatWithBinarySuffix(quantityToBytes(data, metadata.baseUnit))}
