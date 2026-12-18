@@ -2,13 +2,13 @@ import { type JsonValue } from '@bufbuild/protobuf';
 import type { SourceToolkitFluxcdIoV1HelmRepository } from '@otterscale/types';
 import type { Column, ColumnDef } from '@tanstack/table-core';
 import { type Row } from '@tanstack/table-core';
-import semver from 'semver';
 
 import { env } from '$env/dynamic/public';
 import { DynamicTableCell, DynamicTableHeader } from '$lib/components/dynamic-table';
 import { type DataSchemaType, type UISchemaType } from '$lib/components/dynamic-table/utils';
 import { renderComponent } from '$lib/components/ui/data-table';
 
+import { parseMajorMinor } from './platform-version';
 import type { ArtifactChartType } from './types';
 
 type ChartAttribute =
@@ -34,10 +34,10 @@ function getAnnotation(artifactChart: ArtifactChartType, key: string): string | 
 function isIncompatible(artifactChart: ArtifactChartType): string | null {
 	if (!getAnnotation(artifactChart, ChartTierAnnotation)) return null;
 
-	const platform = semver.coerce(env.PUBLIC_APP_VERSION);
+	const platform = parseMajorMinor(env.PUBLIC_APP_VERSION);
 	if (!platform) return null;
 
-	const validated = semver.coerce(getAnnotation(artifactChart, ChartValidatedAgainstAnnotation));
+	const validated = parseMajorMinor(getAnnotation(artifactChart, ChartValidatedAgainstAnnotation));
 	if (!validated) return null;
 
 	if (validated.major === platform.major && validated.minor === platform.minor) return null;
