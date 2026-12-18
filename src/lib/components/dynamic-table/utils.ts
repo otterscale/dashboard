@@ -131,10 +131,15 @@ const binarySuffixFactors: Record<string, bigint> = {
  * resolves any suffix into the scalar first, so a suffixed quantity counts that
  * many base units — `88888Gi` is 88888 * 2^30 MiB, which is what the quota
  * controller enforces, not 88888 GiB.
+ *
+ * A quantity can resolve to a fraction, which `BigInt` rejects: Kubernetes stores
+ * `64.1Gi` as `68826850918400m`, which is 68826850918.4 bytes. Round it to a whole
+ * byte, after multiplying by the base unit: 1.1 counted in Mi is 1.1 MiB, not 1 MiB.
  */
-function quantityToBytes(quantity: string, baseUnit?: string): bigint {
-	const scalar = BigInt(quantityToScalar(quantity));
-	return baseUnit ? scalar * (binarySuffixFactors[baseUnit] ?? BigInt(1)) : scalar;
+function quantityToBytes(quantity: string, baseUnit = ''): bigint {
+	const scalar = quantityToScalar(quantity);
+	const factor = binarySuffixFactors[baseUnit] ?? BigInt(1);
+	return typeof scalar === 'bigint' ? scalar * factor : BigInt(Math.round(scalar * Number(factor)));
 }
 
 function formatWithBinarySuffix(value: bigint): { value: number; unit: string } {
@@ -163,18 +168,15 @@ function formatWithBinarySuffix(value: bigint): { value: number; unit: string } 
 }
 
 /**
- * Compute `numerator / denominator` rounded to `digits` decimal places.
+ * Compute `numerator / denominator` to `digits` decimal places.
  *
- * - `continuous`: floating-point division for fractional operands
- *   (CPU cores, percentages, load averages). Returns a `toFixed` string.
- * - `discrete`: BigInt division with a 10^digits scale factor, downcast
- *   to Number. Use for integer quantities that may exceed 2^53, e.g.
- *   byte counts from storage units (`Ki`, `Mi`, `Gi`, ...). Caller MUST
- *   ensure `quantityToScalar` resolves to integer scalars on this path;
- *   `BigInt("1.5")` throws.
+ * - `continuous`: floating-point division, for fractional operands
+ *   (CPU cores, percentages, load averages).
+ * - `discrete`: BigInt division, for whole quantities that may exceed 2^53,
+ *   e.g. byte counts from storage units (`Ki`, `Mi`, `Gi`, ...). An operand
+ *   that holds a fraction (`68826850918400m`) is divided as a number instead.
  *
- * Returns `null` if either operand is `null`, the denominator is zero,
- * or `type` is unrecognized.
+ * Returns `null` if either operand is `null` or the denominator is zero.
  */
 function getRatio(
 	numerator: number | string | null,
@@ -186,21 +188,19 @@ function getRatio(
 
 	const numeratorScalar = quantityToScalar(String(numerator));
 	const denominatorScalar = quantityToScalar(String(denominator));
+	if (Number(denominatorScalar) === 0) return null;
 
-	if (type === 'continuous') {
-		if (Number(denominatorScalar) === 0) return null;
-		return Number((Number(numeratorScalar) / Number(denominatorScalar)).toFixed(digits));
-	}
-
-	if (type === 'discrete') {
-		if (BigInt(denominatorScalar) === 0n) return null;
+	if (
+		type === 'discrete' &&
+		typeof numeratorScalar === 'bigint' &&
+		typeof denominatorScalar === 'bigint'
+	) {
 		return (
-			Number((BigInt(numeratorScalar) * BigInt(10) ** BigInt(digits)) / BigInt(denominatorScalar)) /
-			10 ** digits
+			Number((numeratorScalar * BigInt(10) ** BigInt(digits)) / denominatorScalar) / 10 ** digits
 		);
 	}
 
-	return null;
+	return Number((Number(numeratorScalar) / Number(denominatorScalar)).toFixed(digits));
 }
 
 function format(value: string) {

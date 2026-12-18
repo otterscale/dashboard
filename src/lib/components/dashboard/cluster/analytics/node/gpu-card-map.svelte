@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { fmtGpuGiB } from '$lib/components/dashboard/kit/format';
+	import { fmtGpuGiB, fmtPct } from '$lib/components/dashboard/kit/format';
 	import { m } from '$lib/messages';
 	import { cn } from '$lib/utils';
 
@@ -92,6 +92,11 @@
 						allocated: fmtGpuGiB(pod.allocated)
 					})
 				},
+				// A MIG pod: which GPU instance it holds, and how busy that instance is.
+				...pod.slices.map((s) => ({
+					k: m.analytics_mig_slice(),
+					v: `${s.profile} · ${fmtPct(s.utilization)}`
+				})),
 				...(n > 1
 					? [{ k: m.analytics_pod_total(), v: m.analytics_on_cards({ count: String(n) }) }]
 					: [])

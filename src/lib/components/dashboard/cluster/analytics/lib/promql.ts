@@ -1,6 +1,10 @@
 import {
-	DCGM_GPU_MEMORY_TOTAL_BYTES,
-	DCGM_GPU_MEMORY_USED_BYTES,
+	dcgmCapacityPerCard,
+	dcgmNodeSelector,
+	dcgmUsedPerCard,
+	dcgmUsedPerInstance,
+	dcgmUtilizationPerCard,
+	dcgmUtilizationPerInstance,
 	escapePromqlStringLiteral,
 	LIVE_PODS
 } from '$lib/prometheus';
@@ -42,6 +46,31 @@ export function dcgmByDevice(expr: string): string {
 	return `label_replace((${expr}), "device_uuid", "$1", "UUID", "(.*)")`;
 }
 
+/**
+ * A GPU instance's number handed to the pod that holds the instance. HAMi-core reports nothing
+ * useful from inside a MIG pod (its series are keyed by the `MIG-…` UUID and read zero), so the
+ * pod's use comes from DCGM's instance, matched through `hami_mig_device_info`. `perInstance` is
+ * keyed by `UUID` and `GPU_I_ID`; the result keeps the pod's labels, `device_uuid` (the card)
+ * and `profile`.
+ */
+export function migPodMetric(perInstance: string): string {
+	const pods =
+		`label_replace(label_replace(${hamiWorkload('hami_mig_device_info')},` +
+		` "UUID", "$1", "device_uuid", "(.+)"), "GPU_I_ID", "$1", "gpu_instance_id", "(.+)")`;
+	return `${pods} * on (UUID, GPU_I_ID) group_left () ${perInstance}`;
+}
+
+/** HAMi-core's own series, without the MIG pods it cannot see into. */
+const NOT_MIG = '{device_uuid!~"MIG-.*"}';
+
+/**
+ * GPU utilization per pod and device, in percent: HAMi-core's for a pod sharing a card, the GPU
+ * instance's for a MIG pod.
+ */
+export const POD_GPU_UTILIZATION =
+	`(${hamiWorkload(`hami_container_device_utilization_ratio${NOT_MIG}`)}` +
+	` or ${migPodMetric(dcgmUtilizationPerInstance())})`;
+
 const alloc = (resource: 'cpu' | 'memory', node?: string) =>
 	`sum by (node) (kube_node_status_allocatable{resource="${resource}"${node ? `,node=${q(node)}` : ''}})`;
 
@@ -69,6 +98,9 @@ export function restartsByNode(range: string): string {
 	);
 }
 
+/** Mean utilization of a node's cards; a MIG card reads from its GPU instances. */
+const NODE_GPU_UTILIZATION = `avg by (node) (${dcgmByNode(dcgmUtilizationPerCard())})`;
+
 /** Node ranking: every number as a percentage of the node's allocatable, plus GPUs and restarts. */
 export function nodeRankingQueries(restartRange = '1h'): Record<string, string> {
 	const cpuAlloc = alloc('cpu');
@@ -80,10 +112,10 @@ export function nodeRankingQueries(restartRange = '1h'): Record<string, string> 
 		memUse: `100 * sum by (node) (${MEM_USAGE}) / ${memAlloc}`,
 		memReq: `100 * ${spec('requests', 'memory', 'node')} / ${memAlloc}`,
 		memLim: `100 * ${spec('limits', 'memory', 'node')} / ${memAlloc}`,
-		gpuUtil: `avg by (node) (${dcgmByNode('DCGM_FI_DEV_GPU_UTIL')})`,
+		gpuUtil: NODE_GPU_UTILIZATION,
 		gpuAlloc:
 			`100 * sum by (node) (hami_gpu_memory_allocated_bytes)` +
-			` / sum by (node) (${dcgmByNode(DCGM_GPU_MEMORY_TOTAL_BYTES)})`,
+			` / sum by (node) (${dcgmByNode(dcgmCapacityPerCard())})`,
 		restarts: restartsByNode(restartRange)
 	};
 }
@@ -102,7 +134,9 @@ export function averaged(queries: Record<string, string>, range: string, step: n
 export const NODE_FACTS = {
 	nodes: 'max by (node) (kube_node_info)',
 	roles: 'max by (node, role) (kube_node_role)',
-	gpus: `count by (node) (${dcgmByNode('DCGM_FI_DEV_GPU_UTIL')})`
+	// Counted on memory, not utilization, which DCGM does not report for a card in MIG mode:
+	// a node whose cards are all in MIG mode would otherwise read as having no GPU.
+	gpus: `count by (node) (${dcgmByNode('count by (hostname, UUID) (DCGM_FI_DEV_FB_USED)')})`
 };
 
 const nsHami = (metric: string) => hamiWorkload(metric);
@@ -116,7 +150,7 @@ export function namespaceRankingQueries(restartRange = '1h'): Record<string, str
 		memUse: `sum by (namespace) (${MEM_USAGE})`,
 		memReq: spec('requests', 'memory', 'namespace'),
 		memLim: spec('limits', 'memory', 'namespace'),
-		gpuUtil: `avg by (namespace) (${nsHami('hami_container_device_utilization_ratio')})`,
+		gpuUtil: `avg by (namespace) (${POD_GPU_UTILIZATION})`,
 		gpus: `count by (namespace) (count by (namespace, device_uuid) (${nsHami('hami_vgpu_memory_allocated_bytes')}))`,
 		restarts: `sum by (namespace) (increase(kube_pod_container_status_restarts_total[${restartRange}]))`
 	};
@@ -134,7 +168,7 @@ export function nodeTrendQuery(metric: 'cpu' | 'memory' | 'gpu' | 'restarts'): s
 		case 'memory':
 			return `100 * sum by (node) (${MEM_USAGE}) / ${alloc('memory')}`;
 		case 'gpu':
-			return `avg by (node) (${dcgmByNode('DCGM_FI_DEV_GPU_UTIL')})`;
+			return NODE_GPU_UTILIZATION;
 		case 'restarts':
 			return restartsByNode('5m');
 	}
@@ -147,7 +181,7 @@ export function namespaceTrendQuery(metric: 'cpu' | 'memory' | 'gpu' | 'restarts
 		case 'memory':
 			return `sum by (namespace) (${MEM_USAGE})`;
 		case 'gpu':
-			return `avg by (namespace) (${nsHami('hami_container_device_utilization_ratio')})`;
+			return `avg by (namespace) (${POD_GPU_UTILIZATION})`;
 		case 'restarts':
 			return `sum by (namespace) (increase(kube_pod_container_status_restarts_total[5m]))`;
 	}
@@ -167,9 +201,10 @@ export function nodeKpiQueries(node: string, instance: string | undefined): Reco
 		cpuAlloc: `sum(kube_node_status_allocatable{resource="cpu",node=${n}})`,
 		memUsed: `sum(container_memory_working_set_bytes{${REAL},node=${n}})`,
 		memAlloc: `sum(kube_node_status_allocatable{resource="memory",node=${n}})`,
-		gpuCap: `sum(${DCGM_GPU_MEMORY_TOTAL_BYTES.replace(/DCGM_FI_DEV_FB_(\w+)/g, `DCGM_FI_DEV_FB_$1{hostname=${n}}`)})`,
-		gpuCards: `count(DCGM_FI_DEV_GPU_UTIL{hostname=${n}})`,
-		gpuModel: `count by (modelName) (DCGM_FI_DEV_GPU_UTIL{hostname=${n}})`,
+		gpuCap: `sum(${dcgmCapacityPerCard(dcgmNodeSelector(node))})`,
+		// Counted on memory, not utilization, which DCGM does not report for a card in MIG mode.
+		gpuCards: `count(count by (UUID) (DCGM_FI_DEV_FB_USED{hostname=${n}}))`,
+		gpuModel: `count by (modelName) (DCGM_FI_DEV_FB_USED{hostname=${n}})`,
 		gpuAlloc: `sum(hami_gpu_memory_allocated_bytes{node=${n}})`,
 		pods: `sum(kube_pod_status_phase{phase="Running"} * on (namespace, pod) group_left () kube_pod_info{node=${n}})`,
 		podsAlloc: `sum(kube_node_status_allocatable{resource="pods",node=${n}})`,
@@ -179,15 +214,20 @@ export function nodeKpiQueries(node: string, instance: string | undefined): Reco
 
 /** Per card on one node: capacity, use and the model, keyed by `device_uuid`. */
 export function nodeGpuQueries(node: string): Record<string, string> {
-	const host = (expr: string) =>
-		dcgmByDevice(expr.replace(/(DCGM_FI_DEV_\w+)/g, `$1{hostname=${q(node)}}`));
+	const host = dcgmNodeSelector(node);
+	const perPod = (expr: string) => `sum by (namespace, pod, device_uuid) (${expr})`;
 	return {
-		gpuTotal: host(DCGM_GPU_MEMORY_TOTAL_BYTES),
-		gpuUsed: host(DCGM_GPU_MEMORY_USED_BYTES),
+		gpuTotal: dcgmByDevice(dcgmCapacityPerCard(host)),
+		gpuUsed: dcgmByDevice(dcgmUsedPerCard(host)),
 		// Scheduler side, so it holds for a pod whose container is not reporting.
-		gpuAlloc: `sum by (namespace, pod, device_uuid) (${hamiWorkload('hami_vgpu_memory_allocated_bytes')})`,
-		// HAMi-core, from inside the container: present only while the container reports.
-		gpuTracked: `sum by (namespace, pod, device_uuid) (${hamiWorkload('hami_vgpu_memory_used_bytes')})`
+		gpuAlloc: perPod(hamiWorkload('hami_vgpu_memory_allocated_bytes')),
+		// HAMi-core, from inside the container: present only while the container reports. A MIG
+		// pod's use is its GPU instance's, which DCGM measures.
+		gpuTracked:
+			`${perPod(hamiWorkload(`hami_vgpu_memory_used_bytes${NOT_MIG}`))}` +
+			` or ${perPod(migPodMetric(dcgmUsedPerInstance(host)))}`,
+		// One series per GPU instance a pod holds on this node: its profile and utilization.
+		gpuSlices: `sum by (namespace, pod, device_uuid, profile, gpu_instance_id) (${migPodMetric(dcgmUtilizationPerInstance(host))})`
 	};
 }
 
@@ -224,7 +264,7 @@ export function namespaceNowQueries(namespace: string): Record<string, string> {
 		memReq: spec('requests', 'memory', 'namespace, pod', sel),
 		memLim: spec('limits', 'memory', 'namespace, pod', sel),
 		gpuCards: `count by (namespace, pod) (count by (namespace, pod, device_uuid) (${inNamespace(hamiWorkload('hami_vgpu_memory_allocated_bytes'), namespace)}))`,
-		gpuUtil: `avg(${inNamespace(hamiWorkload('hami_container_device_utilization_ratio'), namespace)})`,
+		gpuUtil: `avg(${inNamespace(POD_GPU_UTILIZATION, namespace)})`,
 		pvcInfo: `max by (persistentvolumeclaim, storageclass) (kube_persistentvolumeclaim_info{namespace=${ns}})`,
 		pvcRequest: `max by (persistentvolumeclaim) (kube_persistentvolumeclaim_resource_requests_storage_bytes{namespace=${ns}})`,
 		pvcUsed: `max by (persistentvolumeclaim) (kubelet_volume_stats_used_bytes{namespace=${ns}})`,
@@ -261,17 +301,17 @@ export function nodeHistoryQueries(
 		memUse: `100 * sum(container_memory_working_set_bytes{${REAL},node=${n}}) / ${memAlloc}`,
 		memReq: `100 * sum(kube_pod_container_resource_requests{resource="memory",node=${n}} ${LIVE_PODS}) / ${memAlloc}`,
 		memLim: `100 * sum(kube_pod_container_resource_limits{resource="memory",node=${n}} ${LIVE_PODS}) / ${memAlloc}`,
-		gpuUtil: `avg(DCGM_FI_DEV_GPU_UTIL{hostname=${n}})`,
+		gpuUtil: `avg(${dcgmUtilizationPerCard(dcgmNodeSelector(node))})`,
 		...io
 	};
 }
 
 /** Node History: one row per card. */
 export function nodeGpuHistoryQueries(node: string): Record<string, string> {
-	const host = `hostname=${q(node)}`;
+	const host = dcgmNodeSelector(node);
 	return {
-		util: `max by (UUID, device, modelName) (DCGM_FI_DEV_GPU_UTIL{${host}})`,
-		used: `max by (UUID, device, modelName) (DCGM_FI_DEV_FB_USED{${host}}) * ${1024 * 1024}`
+		util: `max by (UUID, device, modelName) (${dcgmUtilizationPerCard(host)})`,
+		used: `max by (UUID, device, modelName) (${dcgmUsedPerCard(host)})`
 	};
 }
 
@@ -279,8 +319,9 @@ export function nodeGpuHistoryQueries(node: string): Record<string, string> {
 export function nodeGpuWindowQueries(node: string, range: string): Record<string, string> {
 	const host = `hostname=${q(node)}`;
 	return {
-		total: `max by (UUID) (${DCGM_GPU_MEMORY_TOTAL_BYTES.replace(/DCGM_FI_DEV_FB_(\w+)/g, `DCGM_FI_DEV_FB_$1{${host}}`)})`,
-		utilAvg: `max by (UUID) (avg_over_time(DCGM_FI_DEV_GPU_UTIL{${host}}[${range}]))`,
+		total: `max by (UUID) (${dcgmCapacityPerCard(host)})`,
+		// A subquery: a MIG card's utilization is computed from its GPU instances, not stored.
+		utilAvg: `max by (UUID) (avg_over_time((${dcgmUtilizationPerCard(host)})[${range}:1m]))`,
 		tempPeak: `max by (UUID) (max_over_time(DCGM_FI_DEV_GPU_TEMP{${host}}[${range}]))`,
 		powerAvg: `max by (UUID) (avg_over_time(DCGM_FI_DEV_POWER_USAGE{${host}}[${range}]))`
 	};
@@ -296,7 +337,7 @@ export function namespaceHistoryQueries(namespace: string): Record<string, strin
 		memUse: `sum(container_memory_working_set_bytes{${REAL},namespace=${ns}})`,
 		memReq: `sum(kube_pod_container_resource_requests{resource="memory",namespace=${ns}} ${LIVE_PODS})`,
 		memLim: `sum(kube_pod_container_resource_limits{resource="memory",namespace=${ns}} ${LIVE_PODS})`,
-		gpuUtil: `avg(${inNamespace(hamiWorkload('hami_container_device_utilization_ratio'), namespace)})`
+		gpuUtil: `avg(${inNamespace(POD_GPU_UTILIZATION, namespace)})`
 	};
 }
 
