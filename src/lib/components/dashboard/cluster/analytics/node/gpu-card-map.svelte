@@ -15,12 +15,15 @@
 		measure,
 		height,
 		groupOf,
+		describe,
 		cardsOf
 	}: {
 		card: GpuCard;
 		measure: GpuMeasure;
 		height: number;
 		groupOf: (namespace: string) => Group;
+		/** A pod's namespace, named with its workspace. */
+		describe: (namespace: string) => string;
 		/** Cards a pod holds across the cluster. */
 		cardsOf: (key: string) => number;
 	} = $props();
@@ -83,7 +86,7 @@
 		const n = cardsOf(key);
 		return {
 			title: pod.pod,
-			subtitle: pod.namespace,
+			subtitle: describe(pod.namespace),
 			lines: [
 				{
 					k: m.analytics_this_card(),

@@ -156,6 +156,8 @@
 	const total = $derived(sum(pods.map((p) => podValue(p, resource, measure))));
 	const grid = $derived(gpuGrid(cards.length));
 
+	const describe = (namespace: string) => palette.describe(namespace);
+
 	function groupName(id: string): string {
 		if (id === SYSTEM_GROUP) return m.analytics_system_namespaces();
 		if (id === OTHER_GROUP) return m.analytics_other_workspaces();
@@ -267,13 +269,14 @@
 								measure={gpuMeasure}
 								height={grid.height}
 								groupOf={(ns) => palette.groupOf(ns)}
+								{describe}
 								cardsOf={(key) => data.cardsOfPod.get(key) ?? 0}
 							/>
 						{/each}
 					</div>
 				{/if}
 			{:else if capacity}
-				<OccupancyMap {pods} {resource} {measure} {capacity} {groupName} />
+				<OccupancyMap {pods} {resource} {measure} {capacity} {groupName} {describe} />
 				{#if overcommitted}
 					<p class="mt-2 text-xs text-muted-foreground">{m.analytics_limit_overcommit_note()}</p>
 				{/if}
@@ -286,7 +289,7 @@
 
 	{#if data}
 		<div class="mt-5">
-			<OccupancyTable {pods} {resource} {measure} {capacity} {groupName} />
+			<OccupancyTable {pods} {resource} {measure} {capacity} {groupName} {describe} />
 		</div>
 	{/if}
 </Panel>

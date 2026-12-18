@@ -22,6 +22,7 @@
 	import { SvelteMap } from 'svelte/reactivity';
 	import { toast } from 'svelte-sonner';
 
+	import { page } from '$app/state';
 	import { DynamicTable, SearchParametersTableState } from '$lib/components/dynamic-table';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import * as Empty from '$lib/components/ui/empty/index.js';
@@ -43,6 +44,13 @@
 	} from './kind-viewer-columns';
 	import { getGridLayout, type GridLayoutType } from './kind-viewer-grid-layouts';
 	import { getValidator } from './validator';
+	import {
+		withWorkspaceColumn,
+		withWorkspaceSchema,
+		WORKSPACE_COLUMN,
+		workspaceOfRow,
+		workspacesByNamespace
+	} from './workspace-column';
 
 	let {
 		isClusterAdmin,
@@ -73,12 +81,16 @@
 	const transport: Transport = getContext('transport');
 	const resourceClient = createClient(ResourceService, transport);
 
-	const uiSchemas: Record<string, UISchemaType> = $derived(
-		getUISchemas(apiResource.kind, apiResource.group)
-	);
-	const dataSchemas: Record<string, DataSchemaType> = $derived(
-		getDataSchemas(apiResource.kind, apiResource.group)
-	);
+	// A namespaced kind with a Namespace column also gets a Workspace column (./workspace-column).
+	const uiSchemas: Record<string, UISchemaType> = $derived.by(() => {
+		const schemas = getUISchemas(apiResource.kind, apiResource.group);
+		return apiResource.namespaced ? withWorkspaceSchema(schemas, 'text') : schemas;
+	});
+	const dataSchemas: Record<string, DataSchemaType> = $derived.by(() => {
+		const schemas = getDataSchemas(apiResource.kind, apiResource.group);
+		return apiResource.namespaced ? withWorkspaceSchema(schemas, 'text') : schemas;
+	});
+	const hasWorkspaceColumn = $derived(WORKSPACE_COLUMN in dataSchemas);
 	const namespace = $derived.by(() => {
 		return apiResource.namespaced ? namespaceProp : undefined;
 	});
@@ -116,6 +128,38 @@
 		);
 	}
 	let columnDefinitions: ColumnDef<Record<string, JsonValue>>[] | undefined = $state(undefined);
+
+	// Each row is stamped with its workspace as it arrives, so the column sorts and searches like
+	// any other. The workspace list is not waited for: rows that came first are stamped when it
+	// lands. A cluster admin reads every workspace, anyone else the ones they belong to.
+	let workspaces = new Map<string, string>();
+	function toDatum(object: unknown): Record<string, JsonValue> {
+		const datum = getData(apiResource, object as JsonObject);
+		if (hasWorkspaceColumn) datum[WORKSPACE_COLUMN] = workspaceOfRow(datum, workspaces);
+		return datum;
+	}
+	async function fetchWorkspaces() {
+		if (!hasWorkspaceColumn) return;
+		try {
+			const response = await resourceClient.list({
+				cluster: cluster,
+				group: 'tenant.otterscale.io',
+				version: 'v1alpha1',
+				resource: 'workspaces',
+				labelSelector: isClusterAdmin ? '' : `user.otterscale.io/${page.data.user?.sub ?? ''}`
+			} as ListRequest);
+			if (isDestroyed) return;
+			workspaces = workspacesByNamespace(response.items.map((item) => item.object));
+			for (const [key, datum] of dataset) {
+				const workspace = workspaceOfRow(datum, workspaces);
+				if (datum[WORKSPACE_COLUMN] !== workspace) {
+					dataset.set(key, { ...datum, [WORKSPACE_COLUMN]: workspace });
+				}
+			}
+		} catch (error) {
+			console.warn('Failed to list workspaces:', error);
+		}
+	}
 
 	let listAbortController: AbortController | null = null;
 	let watchAbortController: AbortController | null = null;
@@ -156,7 +200,7 @@
 
 				for (const item of response.items) {
 					if (item.object) {
-						const data = getData(apiResource, item.object);
+						const data = toDatum(item.object);
 						into.set(getKey(data), data);
 					}
 				}
@@ -221,10 +265,10 @@
 				resourceVersion = response.resource?.object?.metadata?.resourceVersion;
 
 				if (response.type === WatchEvent_Type.ADDED) {
-					const addedData = getData(apiResource, response.resource?.object);
+					const addedData = toDatum(response.resource?.object);
 					dataset.set(getKey(addedData), addedData);
 				} else if (response.type === WatchEvent_Type.MODIFIED) {
-					const modifiedData = getData(apiResource, response.resource?.object);
+					const modifiedData = toDatum(response.resource?.object);
 					dataset.set(getKey(modifiedData), modifiedData);
 				} else if (response.type === WatchEvent_Type.DELETED) {
 					const deletedData = getData(apiResource, response.resource?.object);
@@ -289,6 +333,10 @@
 	onMount(async () => {
 		// For Dynamic Table
 		columnDefinitions = getColumnDefinitions(apiResource, uiSchemas, dataSchemas, cluster);
+		if (hasWorkspaceColumn) {
+			columnDefinitions = withWorkspaceColumn(columnDefinitions, uiSchemas, dataSchemas);
+		}
+		fetchWorkspaces();
 		// For Dynamic Form; not awaited, so actions become available before the list finishes.
 		fetchSchema()
 			.then((fetched) => {

@@ -205,8 +205,5 @@
 	{start}
 	{end}
 	{windowLabel}
-	describe={(pod) => {
-		const ws = palette.workspaceOf(pod.namespace);
-		return ws ? `${ws} · ${pod.namespace}` : pod.namespace;
-	}}
+	describe={(pod) => palette.describe(pod.namespace)}
 />

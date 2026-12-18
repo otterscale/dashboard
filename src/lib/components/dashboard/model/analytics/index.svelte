@@ -2,7 +2,7 @@
 	import { createClient, type Transport } from '@connectrpc/connect';
 	import { ResourceService } from '@otterscale/api/resource/v1';
 	import type { PrometheusDriver } from 'prometheus-query';
-	import { getContext, untrack } from 'svelte';
+	import { getContext, onMount, untrack } from 'svelte';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { fade } from 'svelte/transition';
 
@@ -12,6 +12,7 @@
 	import { m } from '$lib/messages';
 	import type { SharedMetrics } from '$lib/prometheus';
 
+	import { workspaceByNamespace } from '../overview/lib/queries';
 	import BPodHealth from './b-pod-health.svelte';
 	import HistoryView from './history/history-view.svelte';
 	import { fetchModelPods, type ModelPods } from './lib/model-pods';
@@ -38,7 +39,8 @@
 		selected = $bindable(),
 		tab = $bindable(),
 		deployHref,
-		onLonger
+		onLonger,
+		workspaces = {}
 	}: {
 		cluster: string;
 		/** '' for every namespace. */
@@ -58,10 +60,31 @@
 		deployHref?: string;
 		/** Widen History's window, for the empty state; absent when it cannot grow. */
 		onLonger?: () => void;
+		/** Workspace name by namespace, as far as the page already knows it. */
+		workspaces?: Record<string, string>;
 	} = $props();
 
 	const transport = getContext<Transport>('transport');
 	const resources = createClient(ResourceService, transport);
+
+	// Each model says which Workspace it is in. A member may not list Workspaces: the names the
+	// page already has still apply, and any other namespace shows as it is.
+	let listed = $state.raw<Record<string, string>>({});
+	const workspaceOf = $derived({ ...workspaces, ...listed });
+	onMount(() => {
+		resources
+			.list({
+				cluster,
+				group: 'tenant.otterscale.io',
+				version: 'v1alpha1',
+				resource: 'workspaces',
+				namespace: ''
+			})
+			.then((response) => {
+				listed = workspaceByNamespace(response.items.map((item) => item.object));
+			})
+			.catch((error) => console.warn('Failed to list workspaces:', error));
+	});
 
 	// The picked model's pods, shared by the heading, the Pods table, Health, Engine and History.
 	// The answer carries the model it was asked for, so a list is never read as another model's.
@@ -147,13 +170,19 @@
 		{onRows}
 		{deployHref}
 		onLonger={history ? onLonger : undefined}
+		{workspaceOf}
 	/>
 
 	{#if current && selected}
 		{#key selected}
 			<!-- The picked model fades in over its placeholder rather than cutting to it. -->
 			<div class="flex flex-col gap-2" in:fade|global={reveal}>
-				<ModelHeading row={current} {version} versionLoading={podsState === 'loading'} />
+				<ModelHeading
+					row={current}
+					workspace={workspaceOf[current.namespace]}
+					{version}
+					versionLoading={podsState === 'loading'}
+				/>
 				{#if history}
 					{#if !quiet}
 						<HistoryView {client} {shared} modelKey={selected} {model} {start} {end} />

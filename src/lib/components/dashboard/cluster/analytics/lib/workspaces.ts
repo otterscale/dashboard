@@ -4,6 +4,8 @@
  * fifth workspace onwards shares one "Other workspaces" group rather than a recycled or invented
  * colour. Namespaces that belong to no workspace are "System namespaces".
  */
+import { namespaceName } from '$lib/components/dashboard/kit/format';
+
 export const WORKSPACE_COLORS = [
 	'var(--chart-6)',
 	'var(--chart-7)',
@@ -38,6 +40,11 @@ export class WorkspacePalette {
 	/** The workspace that owns `namespace`, or undefined for a system namespace. */
 	workspaceOf(namespace: string): string | undefined {
 		return this.namespaceToWorkspace[namespace];
+	}
+
+	/** `workspace · namespace`, or the namespace alone when no workspace owns it. */
+	describe(namespace: string): string {
+		return namespaceName(namespace, this.workspaceOf(namespace)).text;
 	}
 
 	/** The group a namespace's pods are drawn in. */

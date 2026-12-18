@@ -2,6 +2,7 @@
 	import InfoIcon from '@lucide/svelte/icons/info';
 
 	import { Chip, TONE_TEXT } from '$lib/components/dashboard/kit';
+	import { namespaceName } from '$lib/components/dashboard/kit/format';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import { m } from '$lib/messages';
 	import { cn } from '$lib/utils';
@@ -10,20 +11,24 @@
 	import { fmtReplicas, modelStatus } from '../overview/lib/models';
 	import { quietState, type RankedModel } from './lib/ranking';
 
-	// The picked model: its name, namespace, status (Overview's rules and colours) and engine.
+	// The picked model: its name, workspace (or bare namespace), status (Overview's rules and colours) and engine.
 	// A model that is still starting, or has had no request, says why at the end of the line: an
 	// info mark and a rule set the note apart from the facts before it.
 	let {
 		row,
+		workspace,
 		version,
 		versionLoading = false
 	}: {
 		row: RankedModel;
+		/** The workspace that owns the model's namespace, when known. */
+		workspace?: string;
 		/** e.g. "vLLM 0.33.0", read from the engine image. */
 		version?: string;
 		versionLoading?: boolean;
 	} = $props();
 
+	const place = $derived(namespaceName(row.namespace, workspace));
 	const status = $derived(modelStatus(row));
 	const quiet = $derived(quietState(row));
 </script>
@@ -33,7 +38,10 @@
 		<span class="min-w-0 truncate font-mono text-xl leading-7 tracking-tight">
 			{row.name}
 		</span>
-		<Chip>{row.namespace}</Chip>
+		<span title={place.text}><Chip>{place.primary}</Chip></span>
+		{#if place.secondary}
+			<span class="font-mono text-xs text-muted-foreground">{place.secondary}</span>
+		{/if}
 		<span class={cn('text-[0.8125rem] font-medium', TONE_TEXT[status.tone])}>
 			{STATE_LABEL[status.state]()}
 			{#if row.desired !== undefined}

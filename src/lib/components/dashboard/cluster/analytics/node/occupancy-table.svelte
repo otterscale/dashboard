@@ -23,13 +23,16 @@
 		resource,
 		measure,
 		capacity,
-		groupName
+		groupName,
+		describe
 	}: {
 		pods: OccupancyPod[];
 		resource: Resource;
 		measure: Measure;
 		capacity: number | undefined;
 		groupName: (id: string) => string;
+		/** A pod's namespace, named with its workspace. */
+		describe: (namespace: string) => string;
 	} = $props();
 
 	type Group = { id: string; color: string; pods: OccupancyPod[] };
@@ -168,8 +171,9 @@
 				{#each group.pods as pod (pod.key)}
 					<Table.Row class={ROW}>
 						<Table.Cell class="max-w-[16rem] py-2.5 pr-3 pl-10">
-							<span class="block truncate font-mono text-xs" title="{pod.namespace}/{pod.pod}"
-								>{pod.pod}</span
+							<span
+								class="block truncate font-mono text-xs"
+								title="{pod.pod} · {describe(pod.namespace)}">{pod.pod}</span
 							>
 						</Table.Cell>
 						<Table.Cell class={CELL}>{share(podValue(pod, resource, measure))}</Table.Cell>

@@ -13,13 +13,16 @@
 		resource,
 		measure,
 		capacity,
-		groupName
+		groupName,
+		describe
 	}: {
 		pods: OccupancyPod[];
 		resource: 'cpu' | 'memory';
 		measure: Measure;
 		capacity: number;
 		groupName: (id: string) => string;
+		/** A pod's namespace, named with its workspace. */
+		describe: (namespace: string) => string;
 	} = $props();
 
 	const HEIGHT = 360;
@@ -198,7 +201,7 @@
 		{#if hover}
 			<MapTooltip
 				title={hover.pod}
-				subtitle={hover.namespace}
+				subtitle={describe(hover.namespace)}
 				lines={tipLines(hover)}
 				x={pointer.x}
 				y={pointer.y}

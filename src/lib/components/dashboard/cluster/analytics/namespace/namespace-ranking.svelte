@@ -10,7 +10,14 @@
 		seriesTrend,
 		stepFor
 	} from '$lib/components/dashboard/kit/fetch';
-	import { fmt, fmtCores, fmtGiB, fmtPct, GIB } from '$lib/components/dashboard/kit/format';
+	import {
+		fmt,
+		fmtCores,
+		fmtGiB,
+		fmtPct,
+		GIB,
+		namespaceName
+	} from '$lib/components/dashboard/kit/format';
 	import { Loader } from '$lib/components/dashboard/kit/loader.svelte';
 	import RankingCard, {
 		type RankMetric,
@@ -133,11 +140,15 @@
 
 	function row(ns: Ns, scale: number): RankRow {
 		const workspace = namespaceToWorkspace[ns.name];
+		// A workspace's row is named by the workspace; its namespace is the chip when it differs.
+		const name = namespaceName(ns.name, workspace);
 		const base = {
 			id: ns.name,
-			label: ns.name,
-			title: workspace ? `${ns.name} · ${workspace}` : ns.name,
-			chips: [workspace ? m.analytics_chip_workspace() : m.analytics_chip_system()],
+			label: name.primary,
+			title: name.text,
+			chips: [
+				name.secondary ?? (workspace ? m.analytics_chip_workspace() : m.analytics_chip_system())
+			],
 			trend: trends.data?.get(ns.name)
 		};
 		if (metric === 'cpu' || metric === 'memory') {

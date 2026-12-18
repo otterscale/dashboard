@@ -56,4 +56,10 @@ describe('WorkspacePalette', () => {
 	it('puts namespaces outside every workspace in System namespaces', () => {
 		expect(palette.groupOf('kube-system').id).toBe('__system__');
 	});
+
+	it('names a namespace by its workspace first, and alone when it has none or matches it', () => {
+		expect(palette.describe('ns-a')).toBe(`${palette.workspaceOf('ns-a')} · ns-a`);
+		expect(palette.describe('kube-system')).toBe('kube-system');
+		expect(new WorkspacePalette({ same: 'same' }).describe('same')).toBe('same');
+	});
 });

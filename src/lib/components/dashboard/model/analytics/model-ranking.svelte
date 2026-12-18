@@ -12,6 +12,7 @@
 		seriesTrend,
 		stepFor
 	} from '$lib/components/dashboard/kit/fetch';
+	import { namespaceName } from '$lib/components/dashboard/kit/format';
 	import { Loader } from '$lib/components/dashboard/kit/loader.svelte';
 	import RankingCard, { type RankRow } from '$lib/components/dashboard/kit/ranking-card.svelte';
 	import type { Trend } from '$lib/components/dashboard/kit/sparkline.svelte';
@@ -69,7 +70,8 @@
 		onSelect,
 		onRows,
 		deployHref,
-		onLonger
+		onLonger,
+		workspaceOf = {}
 	}: {
 		client: PrometheusDriver;
 		cluster: string;
@@ -89,6 +91,8 @@
 		deployHref?: string;
 		/** A longer History window, for the empty state; absent when there is none. */
 		onLonger?: () => void;
+		/** Workspace name by namespace; a namespace not in it shows as it is. */
+		workspaceOf?: Record<string, string>;
 	} = $props();
 
 	const transport = getContext<Transport>('transport');
@@ -223,11 +227,13 @@
 		const max = rankMax(ranked, tab);
 		return ranked.map((row) => {
 			const quiet = quietState(row);
+			// The chip names the workspace; the namespace stays in the tooltip.
+			const place = namespaceName(row.namespace, workspaceOf[row.namespace]);
 			const base = {
 				id: row.key,
 				label: row.name,
-				title: `${row.name} · ${row.namespace}`,
-				chips: [row.namespace],
+				title: `${row.name} · ${place.text}`,
+				chips: [place.primary],
 				trend: trends.data?.get(row.key),
 				sortKey: rankValue(row, tab) ?? -1
 			};

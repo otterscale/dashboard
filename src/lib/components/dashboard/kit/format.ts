@@ -7,6 +7,18 @@ export const MIB = 1024 ** 2;
 /** An em dash: the value for "nothing to show here". */
 export const DASH = '—';
 
+/**
+ * A namespace as people know it: by its workspace first, with the namespace second when the two
+ * differ. A namespace that belongs to no workspace is named as it is.
+ */
+export function namespaceName(
+	namespace: string,
+	workspace: string | undefined
+): { primary: string; secondary?: string; text: string } {
+	if (!workspace || workspace === namespace) return { primary: namespace, text: namespace };
+	return { primary: workspace, secondary: namespace, text: `${workspace} · ${namespace}` };
+}
+
 const grouped = (digits: number) =>
 	new Intl.NumberFormat('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
