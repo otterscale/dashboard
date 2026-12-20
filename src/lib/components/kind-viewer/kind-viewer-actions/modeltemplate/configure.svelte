@@ -41,7 +41,10 @@
 		TEMPLATE_ANNOTATIONS,
 		TEMPLATE_LABELS
 	} from '$lib/components/kind-viewer/kind-viewer-grid-layouts/modeltemplate/contract';
-	import { describeFeatures } from '$lib/components/kind-viewer/kind-viewer-grid-layouts/modeltemplate/features';
+	import {
+		describeFeatures,
+		type FeatureDescription
+	} from '$lib/components/kind-viewer/kind-viewer-grid-layouts/modeltemplate/features';
 	import * as Alert from '$lib/components/ui/alert/index.js';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import * as Card from '$lib/components/ui/card/index.js';
@@ -53,6 +56,7 @@
 	import { Separator } from '$lib/components/ui/separator/index.js';
 	import { Spinner } from '$lib/components/ui/spinner/index.js';
 	import { Switch } from '$lib/components/ui/switch/index.js';
+	import * as Tooltip from '$lib/components/ui/tooltip';
 
 	export type ConfigureAction = 'view' | 'copy' | 'deploy';
 
@@ -285,6 +289,30 @@
 	</Item.Root>
 {/snippet}
 
+<!-- The sixth cell of the stat grid. It reads like the five beside it - a label over
+     a value - but the value is a name, not a figure, so a dotted underline marks it as
+     the one cell that carries a tooltip: what the combination actually does. -->
+{#snippet profile(features: FeatureDescription)}
+	<Tooltip.Root>
+		<Tooltip.Trigger class="cursor-help self-start text-left">
+			<Item.Root size="xs" class="items-start p-0">
+				<Item.Content>
+					<Item.Description>Features</Item.Description>
+					<Item.Title
+						class="line-clamp-2 text-lg font-semibold underline decoration-muted-foreground decoration-dotted underline-offset-4"
+					>
+						{features.label}
+					</Item.Title>
+				</Item.Content>
+			</Item.Root>
+		</Tooltip.Trigger>
+		<Tooltip.Content class="flex flex-col items-start gap-1.5 text-left">
+			<p>{features.description}</p>
+			<p>{features.suitedFor}</p>
+		</Tooltip.Content>
+	</Tooltip.Root>
+{/snippet}
+
 <Dialog.Root
 	bind:open
 	onOpenChangeComplete={(isOpen) => {
@@ -495,13 +523,8 @@
 								details.maxModelLen !== null ? formatTokens(details.maxModelLen) : undefined,
 								'tokens'
 							)}
+							{@render profile(features)}
 						</Item.Group>
-						<Separator />
-						<div class="flex flex-col gap-1">
-							<p class="leading-snug font-medium">{features.label}</p>
-							<Card.Description>{features.description}</Card.Description>
-							<Card.Description>{features.suitedFor}</Card.Description>
-						</div>
 					</Card.Content>
 					{#if selection.kvOffload === 'true' && details.kvOffloadCpuGibibytes !== null}
 						<Card.Footer>
