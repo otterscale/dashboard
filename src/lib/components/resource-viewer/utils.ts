@@ -22,5 +22,10 @@ export function getResourceURL(parameters: {
 		...(parameters.namespace ? { namespace: parameters.namespace } : {}),
 		query: `raw.metadata.uid:${parameters.uid}`
 	});
-	return resolve(`/(auth)/${page.params.cluster}/${page.params.workspace}?${searchParameters}`);
+	return (
+		resolve('/(auth)/[cluster]/[workspace]', {
+			cluster: page.params.cluster ?? '',
+			workspace: page.params.workspace ?? ''
+		}) + `?${searchParameters}`
+	);
 }

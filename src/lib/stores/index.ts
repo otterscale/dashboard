@@ -1,6 +1,6 @@
 import { type Writable, writable } from 'svelte/store';
 
-import { browser } from '$app/environment';
+import { browser } from '$app/env';
 import { resolve } from '$app/paths';
 import { m } from '$lib/messages';
 import type { Path } from '$lib/path';

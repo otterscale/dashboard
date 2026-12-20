@@ -3,7 +3,7 @@ import type { SourceToolkitFluxcdIoV1HelmRepository } from '@otterscale/types';
 import type { Column, ColumnDef } from '@tanstack/table-core';
 import { type Row } from '@tanstack/table-core';
 
-import { env } from '$env/dynamic/public';
+import * as env from '$app/env/public';
 import { DynamicTableCell, DynamicTableHeader } from '$lib/components/dynamic-table';
 import { type DataSchemaType, type UISchemaType } from '$lib/components/dynamic-table/utils';
 import { renderComponent } from '$lib/components/ui/data-table';

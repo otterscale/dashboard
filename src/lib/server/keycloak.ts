@@ -1,8 +1,8 @@
 import { KeyCloak } from 'arctic';
 
+import * as env from '$app/env/private';
+import * as publicEnv from '$app/env/public';
 import { resolve } from '$app/paths';
-import { env } from '$env/dynamic/private';
-import { env as publicEnv } from '$env/dynamic/public';
 
 export const keycloak = new KeyCloak(
 	env.KEYCLOAK_REALM_URL ?? '',

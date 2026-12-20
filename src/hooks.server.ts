@@ -1,5 +1,5 @@
-import { type Handle, type HandleServerError, redirect, type RequestEvent } from '@sveltejs/kit';
-import { sequence } from '@sveltejs/kit/hooks';
+import { redirect, type RequestEvent } from '@sveltejs/kit';
+import { type Handle, type HandleServerError, sequence } from '@sveltejs/kit/hooks';
 
 import { paraglideMiddleware } from '$lib/paraglide/server';
 import { forwardApiRequest } from '$lib/server/proxy';
@@ -16,7 +16,9 @@ const isApiProxyRequest = (event: RequestEvent): boolean =>
 
 const handleParaglide: Handle = ({ event, resolve }) =>
 	paraglideMiddleware(event.request, ({ request, locale }) => {
-		event.request = request;
+		// The event is typed read-only in SvelteKit 3; Paraglide still hands back the request with
+		// the locale taken out of its URL, and the rest of the chain has to see that one.
+		(event as { request: Request }).request = request;
 		return resolve(event, {
 			transformPageChunk: ({ html }) => html.replace('%paraglide.lang%', locale)
 		});
@@ -77,7 +79,10 @@ export const handle: Handle = sequence(
 	handleProxy
 );
 
-export const handleError: HandleServerError = ({ error, event }) => {
+export const handleError: HandleServerError = ({ error, event, kind }) => {
+	// SvelteKit 3 also passes expected errors (`error(404, ...)`, an unknown route) through here.
+	// Only an exception nobody threw on purpose is logged, as before.
+	if (kind !== 'unknown') return;
 	console.error({
 		message: '[Server Error] Uncaught Exception',
 		path: event.url.pathname,

@@ -45,7 +45,8 @@
 
 	// Analytics state lives in the URL (`?tab=analytics&view=node&mode=history&node=…`), so a
 	// reload or a shared link opens the same node or namespace in the same mode.
-	const initial = page.url.searchParams;
+	// A copy: `page.url` and its search params are read-only.
+	const initial = new URLSearchParams(page.url.search);
 	const linksAnalytics = ['view', 'mode', 'node', 'namespace'].some((k) => initial.has(k));
 	let selectedTab = $state(
 		initial.get('tab') === 'analytics' || linksAnalytics ? 'analytics' : 'overview'
@@ -71,7 +72,9 @@
 	afterNavigate(() => (routerReady = true));
 	$effect(() => {
 		if (!routerReady) return;
-		const url = new URL(page.url);
+		// The address bar, not `page.url`: SvelteKit 3 leaves `page.url` alone on a shallow
+		// navigation, so comparing against it would rewrite the URL forever.
+		const url = new URL(location.href);
 		for (const key of ['tab', 'view', 'mode', 'node', 'namespace', 'range', 'from', 'to']) {
 			url.searchParams.delete(key);
 		}
@@ -88,8 +91,8 @@
 				url.searchParams.set('namespace', selectedNamespace);
 			}
 		}
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- same route, only the query changes
-		if (url.search !== page.url.search) replaceState(url, page.state);
+
+		if (url.search !== location.search) replaceState(url, page.state);
 	});
 
 	const resolved = $derived(resolveRange(historyRange, anchor));
