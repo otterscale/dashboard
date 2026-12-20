@@ -3,13 +3,22 @@ import { describe, expect, it } from 'vitest';
 import { describeFeatures } from './features';
 
 describe('describeFeatures', () => {
-	it('describes each combination of the two flags', () => {
+	it('names each combination in two or three words', () => {
 		expect(describeFeatures(false, false).label).toBe('Baseline');
-		expect(describeFeatures(false, true).label).toBe('Precise prefix cache routing');
-		expect(describeFeatures(true, false).label).toBe('KV cache offload');
-		expect(describeFeatures(true, true).label).toBe(
-			'KV cache offload and precise prefix cache routing'
-		);
+		expect(describeFeatures(false, true).label).toBe('Intelligent Routing');
+		expect(describeFeatures(true, false).label).toBe('KV-Cache Management');
+		expect(describeFeatures(true, true).label).toBe('Complex');
+	});
+
+	it('keeps every label to two or three words', () => {
+		for (const [kvOffload, routing] of [
+			[false, false],
+			[false, true],
+			[true, false],
+			[true, true]
+		] as const) {
+			expect(describeFeatures(kvOffload, routing).label.length).toBeLessThanOrEqual(20);
+		}
 	});
 
 	it('words every combination differently', () => {
