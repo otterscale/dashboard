@@ -41,6 +41,7 @@
 		TEMPLATE_ANNOTATIONS,
 		TEMPLATE_LABELS
 	} from '$lib/components/kind-viewer/kind-viewer-grid-layouts/modeltemplate/contract';
+	import { describeFeatures } from '$lib/components/kind-viewer/kind-viewer-grid-layouts/modeltemplate/features';
 	import * as Alert from '$lib/components/ui/alert/index.js';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import * as Card from '$lib/components/ui/card/index.js';
@@ -456,6 +457,7 @@
 			{#if chosen}
 				{@const details = chosen.details}
 				{@const footprint = templateFootprint(chosen.object, replicaCount)}
+				{@const features = describeFeatures(chosen.kvOffload === 'true', chosen.routing === 'true')}
 				<Card.Root size="sm">
 					<Card.Content class="flex flex-col gap-4">
 						<Item.Group class="grid grid-cols-3">
@@ -494,6 +496,12 @@
 								'tokens'
 							)}
 						</Item.Group>
+						<Separator />
+						<div class="flex flex-col gap-1">
+							<p class="leading-snug font-medium">{features.label}</p>
+							<Card.Description>{features.description}</Card.Description>
+							<Card.Description>{features.suitedFor}</Card.Description>
+						</div>
 					</Card.Content>
 					{#if selection.kvOffload === 'true' && details.kvOffloadCpuGibibytes !== null}
 						<Card.Footer>
