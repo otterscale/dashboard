@@ -48,6 +48,7 @@
 		backup: m.check_title_backup,
 		certificates: m.check_title_certificates,
 		notifications: m.check_title_notifications,
+		disks: m.check_title_disks,
 		license: m.license
 	};
 	// The dashboards' one status scale; a check that cannot be judged is neither good nor bad.
