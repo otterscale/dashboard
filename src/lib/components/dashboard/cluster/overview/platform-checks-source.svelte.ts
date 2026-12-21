@@ -3,29 +3,39 @@ import type { ResourceService } from '@otterscale/api/resource/v1';
 import type { PrometheusDriver } from 'prometheus-query';
 
 import { ReloadManager } from '$lib/components/custom/reloader';
-import { formatDuration } from '$lib/components/dashboard/kit/format';
+import { fmtPct, formatDuration } from '$lib/components/dashboard/kit/format';
+import { pvcLevel } from '$lib/components/dashboard/storage/analytics/lib/model';
+import { fmtFullIn } from '$lib/components/dashboard/storage/overview/format';
 import { m } from '$lib/messages';
 import { fetchCombinedInstantOrNull } from '$lib/prometheus';
 
 import { firstNumber } from './instant';
 import { field, type KubeObject, listObjects, type ListParams, text } from './kube';
 import { getAdditionalChecks } from './platform-checks-extra';
+import {
+	buildServiceDisks,
+	DISK_QUERIES,
+	fillsFirst,
+	fullest,
+	type ServiceDisk
+} from './platform-disks';
 
 // Platform checks (SPEC 3.7): facts about the platform an admin should not have to go looking
 // for. SPEC planned a backend summary API; until it exists they are read here, the way the entry
-// points are: three from the Kubernetes API (cluster admins only) and one from Prometheus.
+// points are: three from the Kubernetes API (cluster admins only) and two from Prometheus.
 //
 //   Modules         Flux HelmReleases in otterscale-system, by their Ready condition
 //   Backup          Velero Schedules and Backups in velero
 //   Certificates    cert-manager Certificates, by the earliest notAfter
 //   Notifications   Alertmanager's own count of configured integrations
+//   Disks           the platform services' own volumes, by the one that fills first
 //
 // The checks are shaped like SPEC's `checks` array, so the source can be swapped for the backend
 // API without touching the card. License belongs to the enterprise edition, which adds it through
 // `getAdditionalChecks` (platform-checks-extra.ts); its id and title live here so the card can
 // draw it.
 
-export type CheckId = 'modules' | 'backup' | 'certificates' | 'notifications' | 'license';
+export type CheckId = 'modules' | 'backup' | 'certificates' | 'notifications' | 'disks' | 'license';
 
 /** `unknown`: the check could not be read. `none`: nothing to judge yet, neither good nor bad. */
 export type CheckState = 'ok' | 'warning' | 'critical' | 'none' | 'unknown';
@@ -272,6 +282,52 @@ export function notificationsCheck(
 	};
 }
 
+/**
+ * The volumes Keycloak, Harbor and Prometheus keep their data on, on the scale of Storage's PVC
+ * ranking: 80 / 90 % used, or full within 30 days. `undefined`: Prometheus did not answer.
+ */
+export function disksCheck(disks: ServiceDisk[] | undefined): PlatformCheck {
+	if (disks === undefined) {
+		return { id: 'disks', state: 'unknown', value: '—', detail: m.check_cannot_read() };
+	}
+	if (disks.length === 0) {
+		return { id: 'disks', state: 'none', value: m.check_none(), detail: m.check_disks_none() };
+	}
+	const used = (disk: ServiceDisk) =>
+		m.check_disks_used({
+			name: disk.service,
+			percent: fmtPct(disk.top.pct, disk.top.pct < 10 ? 1 : 0)
+		});
+	const flagged = disks.filter((disk) => disk.tone !== 'ok');
+	if (flagged.length > 0) {
+		const worst = flagged.find((disk) => disk.tone === 'bad') ?? flagged[0];
+		// Past the used threshold the share is the news; otherwise it is how soon it fills.
+		const byShare = pvcLevel(worst.top.pct) !== 'green';
+		return {
+			id: 'disks',
+			state: worst.tone === 'bad' ? 'critical' : 'warning',
+			value: byShare ? used(worst) : m.check_disks_full_in({ duration: fmtFullIn(worst.fullIn) }),
+			detail:
+				flagged.length > 1
+					? m.check_disks_attention({ count: String(flagged.length) })
+					: byShare
+						? worst.top.name
+						: m.check_disks_fills_first({ name: worst.service })
+		};
+	}
+	const first = fillsFirst(disks);
+	if (first) {
+		return {
+			id: 'disks',
+			state: 'ok',
+			value: m.check_disks_full_in({ duration: fmtFullIn(first.fullIn) }),
+			detail: m.check_disks_fills_first({ name: first.service })
+		};
+	}
+	const full = fullest(disks) ?? disks[0];
+	return { id: 'disks', state: 'ok', value: used(full), detail: m.check_disks_flat() };
+}
+
 export class PlatformChecksSource {
 	/** null until read, and when the Kubernetes API refuses: the card is then not drawn. */
 	checks = $state.raw<PlatformCheck[] | null>(null);
@@ -311,28 +367,36 @@ export class PlatformChecksSource {
 		// The other lists only feed their own check, which says it cannot be read.
 		const listed = (result: Awaited<ReturnType<typeof listObjects>>): Listed =>
 			result === 'denied' ? 'failed' : result;
-		const [releases, schedules, backups, certificates, alertmanager, extra] = await Promise.all([
-			this.#list({
-				group: 'helm.toolkit.fluxcd.io',
-				version: 'v2',
-				resource: 'helmreleases',
-				namespace: 'otterscale-system'
-			}),
-			this.#list({ group: 'velero.io', version: 'v1', resource: 'schedules', namespace: 'velero' }),
-			this.#list({ group: 'velero.io', version: 'v1', resource: 'backups', namespace: 'velero' }),
-			this.#list({
-				group: 'cert-manager.io',
-				version: 'v1',
-				resource: 'certificates',
-				namespace: ''
-			}),
-			fetchCombinedInstantOrNull(this.#driver(), {
-				integrations: 'sum(alertmanager_integrations)',
-				reloaded: 'min(alertmanager_config_last_reload_successful)'
-			}),
-			// An edition's own checks must not take the four above down with them.
-			getAdditionalChecks((params) => this.#list(params).then(listed)).catch(() => [])
-		]);
+		const [releases, schedules, backups, certificates, alertmanager, disks, extra] =
+			await Promise.all([
+				this.#list({
+					group: 'helm.toolkit.fluxcd.io',
+					version: 'v2',
+					resource: 'helmreleases',
+					namespace: 'otterscale-system'
+				}),
+				this.#list({
+					group: 'velero.io',
+					version: 'v1',
+					resource: 'schedules',
+					namespace: 'velero'
+				}),
+				this.#list({ group: 'velero.io', version: 'v1', resource: 'backups', namespace: 'velero' }),
+				this.#list({
+					group: 'cert-manager.io',
+					version: 'v1',
+					resource: 'certificates',
+					namespace: ''
+				}),
+				fetchCombinedInstantOrNull(this.#driver(), {
+					integrations: 'sum(alertmanager_integrations)',
+					reloaded: 'min(alertmanager_config_last_reload_successful)'
+				}),
+				// Asked apart from Alertmanager's two, so neither answer costs the other its check.
+				fetchCombinedInstantOrNull(this.#driver(), DISK_QUERIES),
+				// An edition's own checks must not take the ones above down with them.
+				getAdditionalChecks((params) => this.#list(params).then(listed)).catch(() => [])
+			]);
 		// Every OtterScale cluster runs Flux, so a refused module list means this user may not read
 		// the platform's objects: SPEC hides the whole card for them.
 		if (releases === 'denied') {
@@ -356,6 +420,7 @@ export class PlatformChecksSource {
 				firstNumber(alertmanager?.integrations),
 				firstNumber(alertmanager?.reloaded)
 			),
+			disksCheck(disks ? buildServiceDisks(disks) : undefined),
 			...extra
 		];
 		this.loaded = true;
