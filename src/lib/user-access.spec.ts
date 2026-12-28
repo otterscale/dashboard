@@ -72,21 +72,22 @@ describe('refreshing the access of the signed-in user', () => {
 		expect((await refreshAccess(loaded, 'c')).user.grants).toEqual(['qa', 'dev']);
 	});
 
-	it('keeps the last answer of a check that failed, and asks again the next time', async () => {
-		const loaded = access([], { clusterMetricsAccess: 'denied', currentForMs: 0 });
-		answers(access(['qa'], { clusterAdmin: 'unknown', clusterMetricsAccess: 'unknown' }));
-		expect(await refreshAccess(loaded, 'c')).toMatchObject({
-			user: { grants: ['qa'] },
-			clusterAdmin: 'allowed',
-			clusterMetricsAccess: 'denied'
-		});
+	it.each(['clusterAdmin', 'clusterMetricsAccess'] as const)(
+		'keeps the last answer when the check of %s fails, and asks again the next time',
+		async (check) => {
+			const loaded = access([], { [check]: 'denied', currentForMs: 0 });
+			answers(access(['qa'], { [check]: 'unknown' }));
+			expect(await refreshAccess(loaded, 'c')).toMatchObject({
+				user: { grants: ['qa'] },
+				clusterAdmin: 'allowed',
+				clusterMetricsAccess: 'allowed',
+				[check]: 'denied'
+			});
 
-		answers(access(['qa'], { clusterAdmin: 'denied', clusterMetricsAccess: 'allowed' }));
-		expect(await refreshAccess(loaded, 'c')).toMatchObject({
-			clusterAdmin: 'denied',
-			clusterMetricsAccess: 'allowed'
-		});
-	});
+			answers(access(['qa'], { [check]: 'allowed' }));
+			expect((await refreshAccess(loaded, 'c'))[check]).toBe('allowed');
+		}
+	);
 
 	it('asks one thing at a time, and gives up on a server that does not answer', async () => {
 		const loaded = access(['qa'], { currentForMs: 0 });

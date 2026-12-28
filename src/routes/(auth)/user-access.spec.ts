@@ -41,6 +41,12 @@ const asked = (init: RequestInit) => {
 	return { cluster, resource, name, spec: manifest && JSON.parse(atob(manifest)).spec };
 };
 
+/** An API where the user may only do what was asked about this resource, and only on c1. */
+const allowedOnly = (resource: string) => async (_: string, init: RequestInit) => {
+	const { cluster, spec } = asked(init);
+	return allowed(cluster === 'c1' && spec.resourceAttributes.resource === resource)();
+};
+
 /** What the pages get when they are loaded, and what the load says it depends on. */
 async function open(session: Session | null, api: Api, cluster?: string) {
 	const event = { locals: { session }, params: { cluster }, fetch: vi.fn(api) };
@@ -92,6 +98,15 @@ describe('the access of the signed-in user', () => {
 		expect(member.page).toMatchObject({ isClusterAdmin: false, canViewClusterMetrics: false });
 	});
 
+	it.each([
+		['prometheuses', { clusterAdmin: 'denied', clusterMetricsAccess: 'allowed' }],
+		['*', { clusterAdmin: 'allowed', clusterMetricsAccess: 'denied' }]
+	])('is one answer for each check when only %s is allowed', async (resource, expected) => {
+		const api = allowedOnly(resource);
+		expect((await open(signedIn([]), api, 'c1')).page).toMatchObject(expected);
+		expect((await refresh(signedIn([]), api, { cluster: 'c1' })).access).toMatchObject(expected);
+	});
+
 	it('is not that of an administrator while the check fails, and says so', async () => {
 		const { page } = await open(signedIn([]), down, 'c1');
 		expect(page).toMatchObject({
@@ -127,6 +142,17 @@ describe('the access of the signed-in user', () => {
 		await expect(open(null, allowed(true), 'c1')).rejects.toMatchObject({ location: '/' });
 		await expect(refresh(null, allowed(true), { cluster: 'c1' })).rejects.toMatchObject({
 			status: 401
+		});
+	});
+
+	it('changes on the open page after a refresh', async () => {
+		const { page, again } = await open(signedIn(['admin', 'qa']), allowed(true), 'c1');
+		browserAsks(signedIn(['qa']), allowed(false));
+		await refreshAccess(page.loadedAccess, 'c1');
+		expect(await again()).toMatchObject({
+			user: { grants: ['qa'] },
+			isClusterAdmin: false,
+			canViewClusterMetrics: false
 		});
 	});
 });
