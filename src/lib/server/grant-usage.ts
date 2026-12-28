@@ -53,9 +53,11 @@ async function useIn(
 	]);
 
 	const by = answers.flatMap((answer) => (answer.status === 'fulfilled' ? answer.value : []));
-	if (by.length > 0) return { cluster, state: 'used', by: unique(by) };
-
 	const failure = answers.find((answer) => answer.status === 'rejected');
+	if (by.length > 0) {
+		const unchecked = failure && { unchecked: reasonOf(failure.reason) };
+		return { cluster, state: 'used', by: unique(by), ...unchecked };
+	}
 	if (failure) return { cluster, state: 'unknown', reason: reasonOf(failure.reason) };
 	return { cluster, state: 'unused' };
 }
@@ -74,7 +76,7 @@ function clusterRoleUses(bindings: ClusterRoleBinding[], name: GrantName): Grant
 				roleRef.name === 'cluster-admin' &&
 				metadata?.labels?.['app.kubernetes.io/name'] === 'otterscale-agent'
 					? 'cluster-admin'
-					: 'binding',
+					: 'cluster-binding',
 			name: metadata?.name ?? ''
 		}));
 }
@@ -134,7 +136,7 @@ async function call<T>(svelteFetch: typeof fetch, procedure: string, request: ob
 	let timer: ReturnType<typeof setTimeout>;
 	const late = new Promise<never>((_, reject) => {
 		timer = setTimeout(
-			() => reject(new Error(`No answer within ${TIMEOUT_MS / 1000} seconds`)),
+			() => reject(new Error(`No answer to ${procedure} within ${TIMEOUT_MS / 1000} seconds`)),
 			TIMEOUT_MS
 		);
 	});

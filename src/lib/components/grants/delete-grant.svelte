@@ -57,9 +57,11 @@
 			<Dialog.Title class="wrap-anywhere"
 				>{m.grants_delete_title({ name: grant.name })}</Dialog.Title
 			>
-			<Dialog.Description>
-				{used ? m.grants_delete_blocked() : m.grants_delete_description()}
-			</Dialog.Description>
+			{#if uses}
+				<Dialog.Description>
+					{used ? m.grants_delete_blocked() : m.grants_delete_description()}
+				</Dialog.Description>
+			{/if}
 		</Dialog.Header>
 
 		{#if uses}

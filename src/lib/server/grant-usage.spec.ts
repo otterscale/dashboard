@@ -7,10 +7,13 @@ import { findGrantUse } from './grant-usage';
 const group = (name: string) => [{ kind: 'Group', name }];
 const AGENT = { 'app.kubernetes.io/name': 'otterscale-agent' };
 
-function api(content: Record<string, object[]>) {
+function api(content: Record<string, object[]>, refused: string[] = []) {
 	return (async (path: string, init: RequestInit) => {
 		if (path.endsWith('/ListLinks')) return Response.json({ links: [{ cluster: 'c' }] });
 		const { resource } = JSON.parse(init.body as string);
+		if (refused.includes(resource)) {
+			return Response.json({ code: 'permission_denied', message: 'no' }, { status: 403 });
+		}
 		return Response.json({ items: (content[resource] ?? []).map((object) => ({ object })) });
 	}) as typeof fetch;
 }
@@ -32,6 +35,11 @@ describe('findGrantUse', () => {
 						subjects: group('oidc:qa')
 					},
 					{ metadata: { name: 'by-hand' }, roleRef: { name: 'view' }, subjects: group('oidc:qa') },
+					{
+						metadata: { name: 'ops' },
+						roleRef: { name: 'cluster-admin' },
+						subjects: group('oidc:qa')
+					},
 					{ metadata: { name: 'bare' }, roleRef: { name: 'view' }, subjects: group('qa') },
 					{
 						metadata: { name: 'user' },
@@ -61,10 +69,29 @@ describe('findGrantUse', () => {
 				by: [
 					{ kind: 'workspace', name: 'ml' },
 					{ kind: 'cluster-admin', name: 'otterscale-agent-cluster-admin' },
-					{ kind: 'binding', name: 'by-hand' },
+					{ kind: 'cluster-binding', name: 'by-hand' },
+					{ kind: 'cluster-binding', name: 'ops' },
 					{ kind: 'binding', name: 'x2/readers' }
 				]
 			}
+		]);
+	});
+
+	it('says so when it could only check a part of a cluster', async () => {
+		const bindings = ['clusterrolebindings', 'rolebindings'];
+		const workspaces = [
+			{ metadata: { name: 'ml' }, spec: { groups: [{ subject: 'qa', role: 'view' }] } }
+		];
+		expect(await findGrantUse(api({ workspaces }, bindings), 'qa' as GrantName)).toEqual([
+			{
+				cluster: 'c',
+				state: 'used',
+				by: [{ kind: 'workspace', name: 'ml' }],
+				unchecked: 'forbidden'
+			}
+		]);
+		expect(await findGrantUse(api({}, bindings), 'qa' as GrantName)).toEqual([
+			{ cluster: 'c', state: 'unknown', reason: 'forbidden' }
 		]);
 	});
 
@@ -77,7 +104,11 @@ describe('findGrantUse', () => {
 		const uses = findGrantUse(silent, 'qa' as GrantName);
 		await vi.advanceTimersByTimeAsync(10_000);
 		expect(await uses).toEqual([
-			{ cluster: 'c', state: 'unknown', reason: 'No answer within 10 seconds' }
+			{
+				cluster: 'c',
+				state: 'unknown',
+				reason: 'No answer to otterscale.resource.v1.ResourceService/List within 10 seconds'
+			}
 		]);
 	});
 });

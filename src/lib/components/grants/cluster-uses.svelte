@@ -12,8 +12,11 @@
 	const kinds: Record<GrantUse['kind'], (inputs: { name: string }) => string> = {
 		workspace: m.grants_use_workspace,
 		'cluster-admin': m.grants_use_cluster_admin,
+		'cluster-binding': m.grants_use_cluster_binding,
 		binding: m.grants_use_binding
 	};
+	const explain = (reason: string) =>
+		reason === USE_FORBIDDEN ? m.grants_use_forbidden() : reason;
 </script>
 
 <ul class="flex max-h-72 flex-col gap-2 overflow-y-auto" data-testid="cluster-uses">
@@ -36,10 +39,13 @@
 							{#each use.by as { kind, name } (`${kind}:${name}`)}
 								<p>{kinds[kind]({ name })}</p>
 							{/each}
+							{#if use.unchecked !== undefined}
+								<p class="text-destructive">
+									{m.grants_use_rest_unknown({ reason: explain(use.unchecked) })}
+								</p>
+							{/if}
 						{:else if use.state === 'unknown'}
-							{m.grants_use_unknown({
-								reason: use.reason === USE_FORBIDDEN ? m.grants_use_forbidden() : use.reason
-							})}
+							{m.grants_use_unknown({ reason: explain(use.reason) })}
 						{:else}
 							{m.grants_use_none()}
 						{/if}

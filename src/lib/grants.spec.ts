@@ -87,6 +87,12 @@ describe('sameUse', () => {
 		expect(sameUse([used, unknown], [{ ...unknown, reason: 'refused' }, reordered])).toBe(true);
 	});
 
+	it('sees that some places could not be checked', () => {
+		const partly: ClusterUse = { ...used, unchecked: 'forbidden' };
+		expect(sameUse([used], [partly])).toBe(false);
+		expect(sameUse([partly], [{ ...partly, unchecked: 'timeout' }])).toBe(true);
+	});
+
 	it('sees another cluster, state or place', () => {
 		expect(sameUse([used, unknown], [used])).toBe(false);
 		expect(sameUse([unknown], [{ cluster: 'b', state: 'unused' }])).toBe(false);

@@ -90,8 +90,8 @@
 	}
 
 	function refused(refusal: GrantRefusal) {
+		if (refusal.code !== 'confirm' || uses) failure = explain(refusal);
 		if (refusal.code === 'confirm') toConfirm = { name, uses: refusal.uses };
-		else failure = explain(refusal);
 	}
 </script>
 

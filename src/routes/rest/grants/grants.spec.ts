@@ -24,7 +24,8 @@ let refusals: Record<string, number | (() => number | null)>;
 let writes: string[];
 let keycloakCalls: number;
 
-let clusters: Record<string, { workspaces?: object[]; clusterrolebindings?: object[] } | string>;
+/** What a cluster has, by resource. A text is the code it refuses with: a resource, or everything. */
+let clusters: Record<string, Record<string, object[] | string> | string>;
 let linksFail: boolean;
 
 async function keycloak(input: string, init: RequestInit = {}): Promise<Response> {
@@ -90,10 +91,10 @@ const api = vi.fn(async (path: string, init: RequestInit) => {
 	}
 	const { cluster, resource } = JSON.parse(init.body as string);
 	const content = clusters[cluster];
-	if (typeof content === 'string') {
-		return Response.json({ code: content, message: `${cluster}: ${content}` }, { status: 403 });
+	const items = typeof content === 'string' ? content : (content[resource] ?? []);
+	if (typeof items === 'string') {
+		return Response.json({ code: items, message: `${cluster}: ${items}` }, { status: 403 });
 	}
-	const items = (content as Record<string, object[]>)[resource] ?? [];
 	return Response.json({ items: items.map((object) => ({ object })) });
 });
 
@@ -269,8 +270,16 @@ describe('creating', () => {
 		expect((await send(POST, { body: { ...body, confirmed: uses } })).status).toBe(409);
 		expect(writes).toEqual([]);
 
-		clusters.one = { workspaces: [workspaceWith('old', 'dev')] };
-		expect((await send(POST, { body: { ...body, confirmed: uses } })).status).toBe(201);
+		clusters.one = {
+			workspaces: [workspaceWith('old', 'dev')],
+			clusterrolebindings: 'permission_denied'
+		};
+		const partly = [{ ...uses[0], unchecked: 'forbidden' }, uses[1]];
+		expect(await send(POST, { body: { ...body, confirmed: uses } })).toEqual({
+			status: 409,
+			body: { code: 'confirm', uses: partly }
+		});
+		expect((await send(POST, { body: { ...body, confirmed: partly } })).status).toBe(201);
 	});
 
 	it('keeps the grant when one group cannot get it, and that can be tried again', async () => {
