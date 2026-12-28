@@ -89,16 +89,12 @@ describe('the workspace forms', () => {
 		const groups = { items: { properties: { subject: {}, role: {} } } };
 		const current = schema({ members: {}, groups });
 		expect(supportsGroups(current)).toBe(true);
-		expect(workspaceSteps(current)).toContain('groups');
+		const [first, ...others] = ['members', 'network-isolation', 'resource-quota', 'review'];
+		expect(workspaceSteps(current)).toEqual([first, 'groups', ...others]);
 
 		const older = schema({ members: {} });
 		expect(supportsGroups(older)).toBe(false);
-		expect(workspaceSteps(older)).toEqual([
-			'members',
-			'network-isolation',
-			'resource-quota',
-			'review'
-		]);
+		expect(workspaceSteps(older)).toEqual([first, ...others]);
 	});
 
 	it('send the groups that were chosen, and none once all are removed', () => {
