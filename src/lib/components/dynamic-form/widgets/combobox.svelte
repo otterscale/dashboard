@@ -47,6 +47,9 @@
 	import * as Item from '$lib/components/ui/item';
 	import * as Popover from '$lib/components/ui/popover/index.js';
 	import { cn } from '$lib/utils.js';
+
+	import { matching } from './combobox';
+
 	const ctx = getFormContext();
 
 	let {
@@ -66,7 +69,7 @@
 			filterValue: string
 		) => Promise<ComboboxEnumeration[]>
 	);
-	$effect(() => {
+	function fetchEnumerations() {
 		if (enumerationsProvider) {
 			enumerationsProvider(filterValue)
 				.then((result) => {
@@ -79,7 +82,8 @@
 					failure = error.message;
 				});
 		}
-	});
+	}
+	$effect(fetchEnumerations);
 
 	const optionsProxy = $derived(
 		enumerations
@@ -105,9 +109,7 @@
 		retrieveUiOption(ctx, config, 'TailoredComboboxVisibility') as number
 	);
 	let visibleOptions = $derived(visibility);
-	const filteredOptions = $derived(
-		optionsProxy.filter((option) => option.label.includes(filterValue.trim()))
-	);
+	const filteredOptions = $derived(matching(optionsProxy, filterValue));
 	$effect(() => {
 		if (open === false) {
 			filterValue = '';
@@ -130,7 +132,12 @@
 	}
 </script>
 
-<Popover.Root bind:open>
+<Popover.Root
+	bind:open
+	onOpenChange={(isOpen) => {
+		if (isOpen && failure) fetchEnumerations();
+	}}
+>
 	<Popover.Trigger
 		class="w-full justify-between"
 		bind:ref={triggerReference}

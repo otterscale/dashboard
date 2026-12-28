@@ -1834,7 +1834,7 @@
 	"tooltip_yaml_view": "YAML 檢視",
 	"tooltip_download_as": "下載為 {format}",
 	"grants_load_failed": "無法載入授權清單。{reason}",
-	"grants_none_found": "沒有可以選的授權。",
+	"grants_none_found": "找不到其他授權。",
 	"workspace_groups_title": "群組",
 	"workspace_groups_description": "把角色給擁有某個授權的所有人。授權由平台管理員建立並指派給群組。同一個人有多個角色時，以最高的為準。",
 	"workspace_group": "群組",

@@ -1834,7 +1834,7 @@
 	"tooltip_yaml_view": "YAML view",
 	"tooltip_download_as": "Download as {format}",
 	"grants_load_failed": "Couldn't load the grants. {reason}",
-	"grants_none_found": "No grants to choose from.",
+	"grants_none_found": "No other grants found.",
 	"workspace_groups_title": "Groups",
 	"workspace_groups_description": "Give a role to everyone who holds a grant. Platform admins create grants and give them to groups. Someone with several roles gets the highest one.",
 	"workspace_group": "Group",
