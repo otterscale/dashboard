@@ -49,15 +49,15 @@
 		return taken.includes(name) ? m.grants_name_duplicate() : '';
 	});
 
-	let toConfirm = $state.raw<{ name: string; uses: ClusterUse[] } | null>(null);
-	const uses = $derived(toConfirm?.name === name ? toConfirm.uses : null);
+	let toConfirm = $state.raw<{ name: string; uses: ClusterUse[]; changed: boolean } | null>(null);
+	const confirming = $derived(toConfirm?.name === name ? toConfirm : null);
 
 	let failure = $state('');
 	let saving = $state(false);
 
 	function save(): Promise<Answer<{ failed: GroupFailure[] }>> {
 		if (!grant) {
-			const body = { name, groups: groups.map(({ id }) => id), confirmed: uses ?? [] };
+			const body = { name, groups: groups.map(({ id }) => id), confirmed: confirming?.uses ?? [] };
 			return ask('/rest/grants', { method: 'POST', body });
 		}
 		const without = (all: GroupRef[], others: GroupRef[]) =>
@@ -90,8 +90,9 @@
 	}
 
 	function refused(refusal: GrantRefusal) {
-		if (refusal.code !== 'confirm' || uses) failure = explain(refusal);
-		if (refusal.code === 'confirm') toConfirm = { name, uses: refusal.uses };
+		if (refusal.code === 'confirm') {
+			toConfirm = { name, uses: refusal.uses, changed: confirming !== null };
+		} else failure = explain(refusal);
 	}
 </script>
 
@@ -131,16 +132,16 @@
 				</Field.Field>
 			{/if}
 
-			{#if uses}
+			{#if confirming}
 				<Alert.Root variant="destructive">
 					<Alert.Title>{m.grants_create_confirm_title()}</Alert.Title>
 					<Alert.Description>{m.grants_create_confirm_description()}</Alert.Description>
 				</Alert.Root>
-				<ClusterUses {uses} />
+				<ClusterUses uses={confirming.uses} />
 			{/if}
-			{#if failure}
+			{#if failure || confirming?.changed}
 				<Alert.Root variant="destructive">
-					<Alert.Description>{failure}</Alert.Description>
+					<Alert.Description>{failure || m.grants_confirm_again()}</Alert.Description>
 				</Alert.Root>
 			{/if}
 
@@ -151,7 +152,7 @@
 					{#if grant}
 						{m.grants_save()}
 					{:else}
-						{uses ? m.grants_create_anyway() : m.grants_create()}
+						{confirming ? m.grants_create_anyway() : m.grants_create()}
 					{/if}
 				</Button>
 			</Dialog.Footer>
