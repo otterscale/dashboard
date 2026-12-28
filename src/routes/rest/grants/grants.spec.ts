@@ -184,7 +184,8 @@ describe('who may ask', () => {
 		expect(await send(listNames, { session: member })).toEqual({ status: 200, body: ['qa'] });
 
 		keycloakCalls = 0;
-		await expect(send(listNames, { session: null })).rejects.toMatchObject({ status: 401 });
+		const signedOut = { status: 401, body: { code: 'signed_out' } };
+		expect(await send(listNames, { session: null })).toEqual(signedOut);
 		expect(keycloakCalls).toBe(0);
 	});
 
