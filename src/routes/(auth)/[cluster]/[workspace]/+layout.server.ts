@@ -1,5 +1,3 @@
-import { SIGNED_IN_USER } from '$lib/signed-in-user';
-
 import type { LayoutServerLoad } from './$types';
 
 export type ResourceRule = {
@@ -47,9 +45,7 @@ function unknownStatus(reason: string): SelfSubjectRulesReviewStatus {
 	};
 }
 
-export const load: LayoutServerLoad = async ({ params, fetch, depends }) => {
-	depends(SIGNED_IN_USER);
-
+export const load: LayoutServerLoad = async ({ params, fetch }) => {
 	// Declared outside the try so the catch can still report the namespace if we got that far.
 	let namespace = '';
 

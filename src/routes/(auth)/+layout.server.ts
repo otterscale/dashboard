@@ -1,12 +1,7 @@
 import { redirect } from '@sveltejs/kit';
 
 import * as env from '$app/env/private';
-import type { ClusterMetricsAccess } from '$lib/cluster-metrics-access';
-import { type AccessReview, checkClusterAdmin } from '$lib/server/access-review';
-import { checkClusterMetricsAccess } from '$lib/server/metrics-access';
-import { refreshDueAt } from '$lib/server/refresh';
-import { signedInUser } from '$lib/server/signed-in-user';
-import { SIGNED_IN_USER } from '$lib/signed-in-user';
+import { userAccess } from '$lib/server/user-access';
 
 import type { LayoutServerLoad } from './$types';
 
@@ -22,30 +17,14 @@ import type { LayoutServerLoad } from './$types';
  */
 const agentValuesInsecureTLS = Boolean(env.NODE_EXTRA_CA_CERTS);
 
-export const load: LayoutServerLoad = async ({ locals, params, fetch, depends }) => {
+export const load: LayoutServerLoad = async ({ locals, params, fetch }) => {
 	const session = locals.session;
 	if (!session) {
 		throw redirect(307, '/');
 	}
 
-	depends(SIGNED_IN_USER);
-
-	let clusterAdmin: AccessReview = 'denied';
-	let clusterMetricsAccess: ClusterMetricsAccess = 'denied';
-	if (params.cluster) {
-		[clusterAdmin, clusterMetricsAccess] = await Promise.all([
-			checkClusterAdmin(fetch, params.cluster),
-			checkClusterMetricsAccess(fetch, params.cluster)
-		]);
-	}
-
 	return {
-		user: signedInUser(session),
-		userCurrentUntil: refreshDueAt(session.tokenSet.accessTokenExpiresAt),
-		isClusterAdmin: clusterAdmin === 'allowed',
-		clusterMetricsAccess,
-		// What pages draw from: only a yes counts, so unknown draws the regular view.
-		canViewClusterMetrics: clusterMetricsAccess === 'allowed',
+		...(await userAccess(fetch, session, params.cluster)),
 		agentValuesInsecureTLS
 	};
 };

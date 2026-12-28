@@ -45,9 +45,9 @@
 	import * as Tooltip from '$lib/components/ui/tooltip';
 	import { PLATFORM_ADMIN_GRANT } from '$lib/grants';
 	import { m } from '$lib/messages';
-	import { SIGNED_IN_USER } from '$lib/signed-in-user';
 	import { breadcrumbs } from '$lib/stores';
 	import { pulse } from '$lib/stores/pulse.svelte';
+	import { refreshAccess, USER_ACCESS } from '$lib/user-access';
 	import {
 		type ClusterFeatures,
 		getAdditionalItems,
@@ -73,13 +73,15 @@
 
 	const current = $derived($breadcrumbs.at(-1));
 
-	// Reload the grants once a newer token is due, but only when the user does
-	// something: a timer would refresh the token of an unattended tab and so keep
-	// its login from ever going idle.
-	function refreshSignedInUser() {
-		if (Date.now() >= data.userCurrentUntil) invalidate(SIGNED_IN_USER);
+	// Ask again once a newer token is due, but only when the user does something: a
+	// timer would refresh the token of an unattended tab and so keep its login from
+	// ever going idle. The answer is here before invalidate(), whose own requests
+	// would reload the whole page when they fail.
+	async function refreshUser() {
+		const access = await refreshAccess(data.loadedAccess, page.params.cluster);
+		if (access !== data.access) await invalidate(USER_ACCESS, true);
 	}
-	afterNavigate(refreshSignedInUser);
+	afterNavigate(refreshUser);
 
 	const transport: Transport = getContext('transport');
 	const linkClient = createClient(LinkService, transport);
@@ -738,7 +740,7 @@
 	});
 </script>
 
-<svelte:window onfocus={refreshSignedInUser} />
+<svelte:window onfocus={refreshUser} />
 
 <svelte:head>
 	<title>{current ? `${current.title} - ${m.site_title()}` : m.site_title()}</title>
@@ -874,6 +876,12 @@
 			</div>
 		</header>
 		<main class="flex min-w-0 flex-1 flex-col overflow-auto px-2 md:px-4 lg:px-8">
+			{#if data.clusterAdmin === 'unknown'}
+				<Alert.Root class="mt-4">
+					<TriangleAlertIcon />
+					<Alert.Description>{m.cluster_admin_access_unknown()}</Alert.Description>
+				</Alert.Root>
+			{/if}
 			{#if data.clusterMetricsAccess === 'unknown'}
 				<Alert.Root class="mt-4">
 					<TriangleAlertIcon />
