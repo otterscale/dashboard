@@ -8,7 +8,10 @@ export interface KeycloakGroup {
 	attributes?: Record<string, string[]>;
 }
 
-/** Without `removalDays`, nothing removes a group that is missing in the directory. */
+/**
+ * Without `removalDays`, nothing removes a group that is missing in the directory.
+ * One with subgroups always stays, because Keycloak would delete those with it.
+ */
 export function groupRef(group: KeycloakGroup, removalDays: number | null): GroupRef {
 	const attribute = (name: string) => group.attributes?.[name]?.[0];
 	const name = attribute('sAMAccountName') ?? attribute('cn');
@@ -21,7 +24,10 @@ export function groupRef(group: KeycloakGroup, removalDays: number | null): Grou
 		...(ou && { ou }),
 		...(group.subGroupCount && { hasSubgroups: true }),
 		...(missingSince && {
-			missing: removalDays === null ? {} : { daysLeft: daysLeft(missingSince, removalDays) }
+			missing:
+				removalDays === null || group.subGroupCount
+					? {}
+					: { daysLeft: daysLeft(missingSince, removalDays) }
 		})
 	};
 }

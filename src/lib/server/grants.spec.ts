@@ -91,7 +91,7 @@ describe('listGrants', () => {
 			`GET ${ADMIN}/clients/uuid/roles/dev/groups?first=0&max=100&briefRepresentation=false`
 		] = () =>
 			Response.json([
-				{ id: '1', name: 'teams' },
+				{ id: '1', name: 'teams', attributes: { 'missing-since': [today] } },
 				{ id: '2', name: 'ops' },
 				{ id: '3', name: 'removed meanwhile', attributes: { 'missing-since': [today] } }
 			]);
@@ -103,7 +103,7 @@ describe('listGrants', () => {
 		expect((await listGrants(session)).grants[0].groups).toEqual([
 			{ id: '2', name: 'ops' },
 			{ id: '3', name: 'removed meanwhile', missing: { daysLeft: 10 } },
-			{ id: '1', name: 'teams', hasSubgroups: true }
+			{ id: '1', name: 'teams', hasSubgroups: true, missing: {} }
 		]);
 
 		env.GROUP_REMOVAL_DAYS = '';

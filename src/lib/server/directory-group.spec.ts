@@ -79,5 +79,15 @@ describe('groupRef', () => {
 		it('promises no removal when nothing removes groups', () => {
 			expect(missing('2026-12-27', null)).toEqual({});
 		});
+
+		it('promises no removal of a group with subgroups', () => {
+			const attributes = { 'missing-since': ['2026-12-27'] };
+			expect(ref({ id: '1', name: 'x', subGroupCount: 1, attributes })).toEqual({
+				id: '1',
+				name: 'x',
+				hasSubgroups: true,
+				missing: {}
+			});
+		});
 	});
 });

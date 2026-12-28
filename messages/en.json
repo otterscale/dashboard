@@ -1875,7 +1875,7 @@
 	"grants_primary_group_note": "Active Directory does not count people as members of their primary group, usually Domain Users. A grant for that group reaches nobody.",
 	"grants_group_with_subgroups": "Includes subgroups",
 	"grants_group_missing": "Missing in the directory",
-	"grants_group_missing_removal": "Missing in the directory, removed in {days} days",
+	"grants_group_missing_removal": "Missing in the directory. Days until it is removed from Keycloak: {days}",
 	"grants_unassigned": "Not assigned to any group",
 	"grants_unusable": "These roles were made in Keycloak with names that cannot be used as grants, so they cannot be managed here: {names}",
 	"grants_empty_title": "No grants yet",
