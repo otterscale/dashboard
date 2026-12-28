@@ -18,7 +18,6 @@
 		onsubmit
 	}: {
 		schema: Schema;
-		/** The groups to start from. */
 		groups: WorkspaceGroup[];
 		onprevious: () => void;
 		onsubmit: (groups: WorkspaceGroup[]) => void;
@@ -33,7 +32,6 @@
 
 	const grantNames = grantNamesOnce();
 
-	// One grant has one role in a workspace, so a name that is taken is not offered again.
 	async function grantOptions() {
 		const rows = form ? (getValueSnapshot(form) as Partial<WorkspaceGroup>[] | undefined) : [];
 		const taken = new Set(rows?.map((row) => row?.subject));

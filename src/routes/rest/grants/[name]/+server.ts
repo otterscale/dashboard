@@ -8,7 +8,6 @@ import type { Session } from '$lib/server/session';
 
 import type { RequestHandler } from './$types';
 
-/** Like asPlatformAdmin, for a grant that may be looked at and changed here. */
 function onGrant(
 	session: Session | null,
 	name: string,
@@ -20,13 +19,11 @@ function onGrant(
 	});
 }
 
-/** Where the grant is in use, cluster by cluster. */
 export const GET: RequestHandler = ({ locals, params, fetch }) =>
 	onGrant(locals.session, params.name, async (_, name) =>
 		json({ uses: await findGrantUse(fetch, name) })
 	);
 
-/** Gives the grant to the groups in `add` and takes it from those in `remove`. */
 export const PATCH: RequestHandler = ({ locals, params, request }) =>
 	onGrant(locals.session, params.name, async (session, name) => {
 		const body = (await request.json().catch(() => null)) as {
@@ -41,11 +38,6 @@ export const PATCH: RequestHandler = ({ locals, params, request }) =>
 		return json({ failed: await setGrantGroups(session, name, { add, remove }) });
 	});
 
-/**
- * Deletes a grant that no cluster uses. A cluster that lost its connection is not
- * in the list, and only a person can notice that, so the request carries the
- * clusters they were shown and confirmed.
- */
 export const DELETE: RequestHandler = ({ locals, params, request, fetch }) =>
 	onGrant(locals.session, params.name, async (session, name) => {
 		const body = (await request.json().catch(() => null)) as { confirmed?: unknown } | null;

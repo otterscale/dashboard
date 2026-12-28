@@ -104,9 +104,6 @@
 	// having connected yet). Cleared on the next successful poll.
 	let pollError = $state('');
 
-	// Owned here so reset() can clear them and submitClusterInfo can read them; the
-	// picker UI and the searches live in <ImportClusterAdministrators> and
-	// <ImportClusterAdministratorGroups>.
 	let selectedUsers = $state<KeycloakUser[]>([]);
 	let selectedGrants = $state<string[]>([]);
 
@@ -624,7 +621,6 @@
 </Dialog.Root>
 
 {#snippet stepClusterName()}
-	<!-- Scrolls, so that a long list of administrators never pushes the buttons out of the dialog. -->
 	<div class="-mx-1 flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-1">
 		<div class="flex flex-col gap-1">
 			<h3 class="text-xl font-bold">{m.import_cluster_info_title()}</h3>

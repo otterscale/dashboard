@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 
 	import * as Alert from '$lib/components/ui/alert';
@@ -28,21 +29,16 @@
 		onclose,
 		onsaved
 	}: {
-		/** The grant to change the groups of, or none to create one. */
 		grant?: Grant;
-		/** The names that exist. */
 		taken: string[];
 		reserved: string[];
 		onclose: () => void;
 		onsaved: () => void;
 	} = $props();
 
-	// The dialog is made anew for each grant, so its first values are the ones to edit.
-	// svelte-ignore state_referenced_locally
-	const before = grant?.groups ?? [];
+	const before = untrack(() => grant?.groups ?? []);
 	let groups = $state.raw<GroupRef[]>(before);
 
-	// Follows the first group until somebody types a name.
 	let typed = $state<string | null>(null);
 	const name = $derived(typed ?? (groups[0] ? suggestGrantName(groups[0].name) : ''));
 	const problem = $derived.by(() => {
@@ -52,7 +48,6 @@
 		return taken.includes(name) ? m.grants_name_duplicate() : '';
 	});
 
-	/** Where a new name is still used, as the server listed it for this name. */
 	let toConfirm = $state.raw<{ name: string; uses: ClusterUse[] } | null>(null);
 	const uses = $derived(toConfirm?.name === name ? toConfirm.uses : null);
 

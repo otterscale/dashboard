@@ -4,7 +4,6 @@ import { checkClusterAdmin, reviewAccess } from './access-review';
 
 type Step = () => Response | Error;
 
-/** A fetch that answers with each step in turn; the last one repeats. */
 function fakeFetch(...steps: Step[]) {
 	let call = 0;
 	return vi.fn(async () => {
@@ -26,7 +25,6 @@ const status =
 const ATTRIBUTES = { verb: 'get', group: 'apps', resource: 'deployments' };
 const review = (f: typeof fetch) => reviewAccess(f, 'c1', ATTRIBUTES, 'deployment access');
 
-/** The review manifest of a call. */
 function manifestOf(f: ReturnType<typeof fakeFetch>) {
 	const [, init] = f.mock.calls[0] as [string, RequestInit];
 	return JSON.parse(atob(JSON.parse(init.body as string).manifest));

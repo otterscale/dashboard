@@ -40,7 +40,6 @@
 			return;
 		}
 		failure = explain(answer.refusal);
-		// The clusters changed since they were shown: show them as they are now.
 		if (answer.refusal.code === 'confirm' || answer.refusal.code === 'in_use') {
 			uses = answer.refusal.uses;
 		}

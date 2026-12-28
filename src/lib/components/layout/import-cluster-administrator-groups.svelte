@@ -16,7 +16,6 @@
 	let {
 		grants = $bindable([])
 	}: {
-		/** The names of the selected grants. */
 		grants: string[];
 	} = $props();
 

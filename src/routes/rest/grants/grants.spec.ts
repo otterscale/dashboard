@@ -17,13 +17,11 @@ import { GET, POST } from './+server';
 const GROUP = '0b80f151-8dd4-4440-8b3f-f28786e3da4b';
 const OTHER_GROUP = 'd5ff522d-00d3-47fe-b9b8-2201a8eeccbb';
 
-/** Keycloak: the grants by name, and the status it answers a request with instead. */
 let grants: Map<string, Set<string>>;
 let refusals: Record<string, number>;
 let writes: string[];
 let keycloakCalls: number;
 
-/** The API: what each connected cluster has, or the code of its refusal. */
 let clusters: Record<string, { workspaces?: object[]; clusterrolebindings?: object[] } | string>;
 let linksFail: boolean;
 
@@ -36,7 +34,6 @@ async function keycloak(input: string, init: RequestInit = {}): Promise<Response
 	const path = url.pathname.replace('/admin/realms/otterscale', '');
 	const own = new Headers(init.headers).get('Authorization') === 'Bearer own-token';
 	if (path === '/clients') {
-		// A platform admin may not list clients.
 		return own
 			? Response.json([{ id: 'uuid', clientId: 'dashboard' }])
 			: new Response(null, { status: 403 });
@@ -314,7 +311,6 @@ describe('deleting', () => {
 		const ask = { status: 409, body: { code: 'confirm', uses } };
 		expect(await send(DELETE, { name: 'qa' })).toEqual(ask);
 		expect(await send(DELETE, { name: 'qa', body: { confirmed: unused('one') } })).toEqual(ask);
-		// It was shown as unused, but nobody can tell now.
 		const before = { confirmed: unused('one', 'two') };
 		expect(await send(DELETE, { name: 'qa', body: before })).toEqual(ask);
 		expect(writes).toEqual([]);

@@ -166,7 +166,6 @@ export type Session = {
 	expiresAt: Date;
 };
 
-/** Who signed in. Their grants are not kept here: signedInUser reads them from the token. */
 export type SessionUser = {
 	sub: string;
 	username: string;
@@ -176,7 +175,6 @@ export type SessionUser = {
 };
 
 export type User = SessionUser & {
-	/** The roles they hold of the dashboard's Keycloak client, personally or through a group. */
 	grants: string[];
 };
 

@@ -15,7 +15,6 @@ import type { Session } from './session';
 
 const ADMIN = '/admin/realms/otterscale';
 
-/** Answers of Keycloak by "METHOD path", and the requests it got with whose token. */
 let answers: Record<string, () => Response>;
 let requests: { request: string; token: string | null; body: unknown }[];
 

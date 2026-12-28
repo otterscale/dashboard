@@ -23,7 +23,6 @@ export type RefreshOutcome =
 	| { kind: 'invalid' } // refresh token rejected — caller should treat as logout
 	| { kind: 'transient' }; // network/5xx — keep existing session, retry later
 
-/** From when on the next request gets a new access token. */
 export const refreshDueAt = (accessTokenExpiresAt: Date): number =>
 	accessTokenExpiresAt.getTime() - BUFFER_MS;
 

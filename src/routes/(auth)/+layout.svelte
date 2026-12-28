@@ -73,10 +73,9 @@
 
 	const current = $derived($breadcrumbs.at(-1));
 
-	// The grants shown are those of the token this data was loaded with. Reload
-	// them once a newer token is due, but only when the user does something: a
-	// timer would refresh the token of an unattended tab and so keep its login
-	// from ever going idle.
+	// Reload the grants once a newer token is due, but only when the user does
+	// something: a timer would refresh the token of an unattended tab and so keep
+	// its login from ever going idle.
 	function refreshSignedInUser() {
 		if (Date.now() >= data.userCurrentUntil) invalidate(SIGNED_IN_USER);
 	}
@@ -88,7 +87,6 @@
 
 	let activeCluster = $state(page.params.cluster ?? '');
 	let links = $state<Link[]>([]);
-	// Every workspace of the cluster. Which of them are the user's follows their grants.
 	let clusterWorkspaces = $state.raw<Workspace[]>([]);
 	const workspaces = $derived(workspacesOf(clusterWorkspaces, data.user));
 

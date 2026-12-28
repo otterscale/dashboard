@@ -5,11 +5,6 @@ import { m } from '$lib/messages';
 
 import type { ComboboxEnumeration } from './widgets/combobox.svelte';
 
-/**
- * The names of the grants for a picker, looked up the first time they are asked
- * for. A failure is shown, because an empty picker would say that there are
- * none, and the next request tries again.
- */
 export function grantNamesOnce(): () => Promise<string[]> {
 	let names: Promise<string[]> | undefined;
 	return () =>
@@ -27,10 +22,6 @@ async function fetchGrantNames(): Promise<string[]> {
 	return response.json();
 }
 
-/**
- * The groups that a role binding can name: the grants, as the cluster knows
- * them, and whatever is typed, because a cluster has other groups too.
- */
 export function clusterGroupOptions(): (typed: string) => Promise<ComboboxEnumeration[]> {
 	const grantNames = grantNamesOnce();
 	return async (typed) => {

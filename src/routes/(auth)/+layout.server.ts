@@ -28,7 +28,6 @@ export const load: LayoutServerLoad = async ({ locals, params, fetch, depends })
 		throw redirect(307, '/');
 	}
 
-	// The layout asks for this again once a new token is due.
 	depends(SIGNED_IN_USER);
 
 	let clusterAdmin: AccessReview = 'denied';

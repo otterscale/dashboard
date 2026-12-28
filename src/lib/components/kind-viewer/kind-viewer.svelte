@@ -130,7 +130,7 @@
 
 	// Each row is stamped with its workspace as it arrives, so the column sorts and searches like
 	// any other. The workspace list is not waited for: rows that came first are stamped when it
-	// lands. Everyone signed in may list the workspaces, so no row a viewer can read stays unnamed.
+	// lands.
 	let workspaces = new Map<string, string>();
 	function toDatum(object: unknown): Record<string, JsonValue> {
 		const datum = getData(apiResource, object as JsonObject);

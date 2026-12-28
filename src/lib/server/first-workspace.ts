@@ -6,7 +6,6 @@ interface ListResponse {
 	items?: { object?: Workspace }[];
 }
 
-/** The name of the first workspace on `cluster` that `user` has a role in, if any. */
 export async function firstWorkspace(
 	svelteFetch: typeof fetch,
 	cluster: string,

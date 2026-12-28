@@ -1,7 +1,5 @@
-/** What a cluster answers when asked whether someone may do something; unknown when it could not be asked. */
 export type AccessReview = 'allowed' | 'denied' | 'unknown';
 
-/** The `resourceAttributes` of an authorization.k8s.io/v1 SelfSubjectAccessReview. */
 export interface ResourceAttributes {
 	verb: string;
 	group: string;
@@ -13,18 +11,8 @@ export interface ResourceAttributes {
 
 type AccessReviewResponse = { object?: { status?: { allowed?: boolean } } };
 
-/** A failed check is asked once more: a tunnel blip should not hide pages from an admin. */
 const ATTEMPTS = 2;
 
-/**
- * Whether the signed-in user may do `attributes` on `cluster`, asked of that
- * cluster as them (a SelfSubjectAccessReview through the hub), so it counts
- * what they hold through a group as well. `subject` names the check in the log.
- *
- * The cluster's answer is final, so a denial is not asked again. A failure
- * (hub or tunnel error, or an unreadable answer) is asked once more and then
- * reads as unknown, which is logged; a denial is not.
- */
 export async function reviewAccess(
 	svelteFetch: typeof fetch,
 	cluster: string,
@@ -66,10 +54,8 @@ export async function reviewAccess(
 	return 'unknown';
 }
 
-/** Everything on every resource: what the cluster-admin ClusterRole allows. */
 const CLUSTER_ADMIN: ResourceAttributes = { verb: '*', group: '*', resource: '*' };
 
-/** Whether the signed-in user administers `cluster`, personally or through a group. */
 export function checkClusterAdmin(
 	svelteFetch: typeof fetch,
 	cluster: string

@@ -15,10 +15,8 @@ export function isPlatformAdmin(session: Session): boolean {
 }
 
 /**
- * Answers a request with `action` when it comes from a platform admin, and turns
- * what fails into a refusal the page can explain. A token says who was a platform
- * admin when it was issued; Keycloak looks it up, so its refusal of the user means
- * that this was taken away since.
+ * A token says who was a platform admin when it was issued; Keycloak looks it up,
+ * so its refusal of the user means that this was taken away since.
  */
 export async function asPlatformAdmin(
 	session: Session | null,
@@ -40,7 +38,6 @@ export async function asPlatformAdmin(
 	}
 }
 
-/** The IDs in `value`, or null when it is anything but a list of Keycloak IDs. */
 export function parseGroupIds(value: unknown): string[] | null {
 	const isId = (id: unknown) => typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id);
 	return Array.isArray(value) && value.every(isId) ? [...new Set(value as string[])] : null;

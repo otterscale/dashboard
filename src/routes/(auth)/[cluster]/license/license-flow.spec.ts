@@ -31,7 +31,6 @@ const workspace = (name: string, groups: { subject: string; role: string }[]) =>
 	object: { metadata: { name }, spec: { members: [{ subject: 'someone', role: 'admin' }], groups } }
 });
 
-/** The API lists every workspace; WORKSPACE is the one the user reaches, through a grant. */
 const apiFetch = vi.fn(async () =>
 	Response.json({
 		items: [workspace('other', []), workspace(WORKSPACE, [{ subject: 'ml-dev', role: 'edit' }])]

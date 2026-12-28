@@ -4,7 +4,6 @@
 	import { m } from '$lib/messages';
 	import { breadcrumbs } from '$lib/stores';
 
-	// Set breadcrumbs navigation
 	breadcrumbs.set([
 		{
 			title: m.grants_title(),

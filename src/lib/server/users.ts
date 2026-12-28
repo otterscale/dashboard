@@ -63,7 +63,7 @@ export async function getUsers(options: GetUsersOptions = {}): Promise<User[]> {
 	return [...users, ...serviceAccountUsers];
 }
 
-/** Keycloak names them "service-account-<clientId>". Failing to list them leaves the users. */
+/** Keycloak names them "service-account-<clientId>". */
 function serviceAccounts(keycloak: KeycloakAdmin, max: number): Promise<User[]> {
 	return keycloak
 		.get<User[]>(['users'], { first: 0, max, username: 'service-account-' })

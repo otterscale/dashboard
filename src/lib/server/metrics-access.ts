@@ -17,7 +17,6 @@ export const CLUSTER_METRICS_ACCESS = {
 	name: 'prometheus-stack-kube-prom-prometheus'
 } as const;
 
-/** Whether the signed-in user may read cluster-scope metrics on `cluster`. */
 export function checkClusterMetricsAccess(
 	svelteFetch: typeof fetch,
 	cluster: string

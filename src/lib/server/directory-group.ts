@@ -1,21 +1,13 @@
 import type { GroupRef } from '$lib/grants';
 
-/** A group as the Admin API gives it. */
 export interface KeycloakGroup {
 	id: string;
 	name: string;
-	/** The names from the top-level group down, each after a slash. */
 	path?: string;
 	subGroupCount?: number;
 	attributes?: Record<string, string[]>;
 }
 
-/**
- * How people know a group. One that Keycloak took from a directory is named
- * after an ID there, and keeps what it is called in its attributes: Active
- * Directory's sAMAccountName and distinguishedName, or OpenLDAP's cn and
- * entryDN. Any other group is Keycloak's own.
- */
 export function groupRef(group: KeycloakGroup): GroupRef {
 	const attribute = (name: string) => group.attributes?.[name]?.[0];
 	const name = attribute('sAMAccountName') ?? attribute('cn');
@@ -34,10 +26,6 @@ function parentPath({ name, path = '' }: KeycloakGroup): string {
 	return path.slice(1, Math.max(1, path.length - name.length - 1));
 }
 
-/**
- * Where an entry is, from the top down: "corp.example.com/Taipei/Groups" for
- * "CN=qa,OU=Groups,OU=Taipei,DC=corp,DC=example,DC=com".
- */
 function location(dn: string): string {
 	const parents = splitDn(dn).slice(1);
 	const domain = parents.filter(({ type }) => type === 'dc').map(({ value }) => value);

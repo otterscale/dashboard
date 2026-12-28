@@ -26,10 +26,8 @@ interface Role {
 	name: string;
 }
 
-/** The most Keycloak gives for one request to list the groups of a role. */
-const PAGE = 100;
+const ROLE_GROUPS_PAGE = 100;
 
-/** The grants that are neither listed nor changed here: they make people admins. */
 export function reservedGrants(): string[] {
 	if (!env.HARBOR_ADMIN_GRANT) {
 		throw new Error('HARBOR_ADMIN_GRANT is not configured');
@@ -39,7 +37,6 @@ export function reservedGrants(): string[] {
 
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
 
-/** Every grant that a workspace or a cluster can be given, by name. */
 export async function listGrantNames(): Promise<GrantName[]> {
 	const reserved = reservedGrants();
 	const keycloak = await asServiceAccount();
@@ -49,11 +46,9 @@ export async function listGrantNames(): Promise<GrantName[]> {
 
 export interface GrantList {
 	grants: Grant[];
-	/** Client roles made in Keycloak itself whose names cannot be used as a grant. */
 	unusable: string[];
 }
 
-/** Every grant with the groups that have it, as the signed-in platform admin. */
 export async function listGrants(session: Session): Promise<GrantList> {
 	const reserved = reservedGrants();
 	const { keycloak, roles: path } = await grantRoles(session);
@@ -75,11 +70,11 @@ async function groupsWith(keycloak: KeycloakAdmin, path: string[]): Promise<Keyc
 	for (;;) {
 		const page = await keycloak.get<KeycloakGroup[]>(path, {
 			first: groups.length,
-			max: PAGE,
+			max: ROLE_GROUPS_PAGE,
 			briefRepresentation: false
 		});
 		groups.push(...page);
-		if (page.length < PAGE) return groups;
+		if (page.length < ROLE_GROUPS_PAGE) return groups;
 	}
 }
 
@@ -94,10 +89,6 @@ export async function grantExists(session: Session, name: GrantName): Promise<bo
 	}
 }
 
-/**
- * Creates a grant and gives it to `groups`, by ID. Returns the groups that did
- * not get it: the grant stays without them, and giving it can be tried again.
- */
 export async function createGrant(
 	session: Session,
 	name: GrantName,
@@ -113,11 +104,6 @@ export async function createGrant(
 	}
 }
 
-/**
- * Gives a grant to groups and takes it from others, by ID. Only the difference
- * is asked for, so that two admins do not undo each other's changes. Returns
- * the groups where that failed.
- */
 export async function setGrantGroups(
 	session: Session,
 	name: GrantName,
@@ -135,7 +121,6 @@ export async function setGrantGroups(
 			await change(['groups', group, 'role-mappings', 'clients', client], [{ id, name }]);
 			return [];
 		} catch (e) {
-			// Whoever may not change one group may not change any.
 			if (e instanceof KeycloakError && e.status === 403) throw e;
 			console.error(`Failed to change the grant ${name} of the group ${group}`, e);
 			return [group];
@@ -149,13 +134,11 @@ export async function deleteGrant(session: Session, name: GrantName): Promise<vo
 	await keycloak.delete([...roles, name]);
 }
 
-/** The client roles as the signed-in user, who cannot look the client up. */
 async function grantRoles(session: Session) {
 	const client = await dashboardClient(await asServiceAccount());
 	return { keycloak: asSignedInUser(session), client, roles: ['clients', client, 'roles'] };
 }
 
-/** Keycloak's own ID of the dashboard's client, which only the dashboard itself may look up. */
 async function dashboardClient(keycloak: KeycloakAdmin): Promise<string> {
 	const clientId = env.KEYCLOAK_CLIENT_ID ?? '';
 	const clients = await keycloak.get<Client[]>(['clients'], { clientId });
@@ -166,7 +149,6 @@ async function dashboardClient(keycloak: KeycloakAdmin): Promise<string> {
 	return client.id;
 }
 
-/** A top-level group that Keycloak's setup keeps for its own check. */
 const CHECK_GROUP = 'otterscale-group-check';
 const GROUPS_PAGE = 500;
 const GROUPS_FRESH_MS = 60_000;
@@ -177,14 +159,12 @@ let loadingGroups: Promise<GroupRef[]> | null = null;
 
 export interface GroupSearch {
 	groups: GroupRef[];
-	/** Whether more groups match than are given. */
 	more: boolean;
 }
 
 /**
- * The groups whose name or OU contains `text`. Keycloak cannot search parts of
- * an attribute, and with thousands of groups it takes seconds to list them, so
- * the list is kept, and read again behind the answer once it is a minute old.
+ * Keycloak cannot search parts of an attribute, and with thousands of groups it
+ * takes seconds to list them.
  */
 export async function searchGroups(text: string): Promise<GroupSearch> {
 	const groups = await allGroups();
@@ -231,7 +211,6 @@ async function loadGroups(): Promise<GroupRef[]> {
 	return refs;
 }
 
-/** Runs `task` for every item, at most `limit` at a time, and keeps the order. */
 async function mapLimited<T, R>(
 	items: T[],
 	limit: number,

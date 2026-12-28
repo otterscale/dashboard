@@ -4,11 +4,9 @@ import type { Session } from './session';
 
 type Caller = 'service-account' | 'signed-in-user';
 
-/** Keycloak answered, and refused. */
 export class KeycloakError extends Error {
 	constructor(
 		readonly status: number,
-		/** Whose request it was. */
 		readonly caller: Caller,
 		message: string
 	) {
@@ -19,22 +17,16 @@ export class KeycloakError extends Error {
 
 type Query = Record<string, string | number | boolean>;
 
-/**
- * Keycloak's Admin API, called as one identity. A path is a list of segments,
- * so that a name in it cannot reach another endpoint.
- */
 export interface KeycloakAdmin {
 	get<T>(path: string[], query?: Query): Promise<T>;
 	post(path: string[], body: unknown): Promise<void>;
 	delete(path: string[], body?: unknown): Promise<void>;
 }
 
-/** Calls Keycloak as the dashboard itself, which can look up but not change anything. */
 export async function asServiceAccount(): Promise<KeycloakAdmin> {
 	return keycloakAdmin('service-account', await serviceAccountToken());
 }
 
-/** Calls Keycloak as the signed-in user, who can do what Keycloak lets them. */
 export function asSignedInUser(session: Session): KeycloakAdmin {
 	return keycloakAdmin('signed-in-user', session.tokenSet.accessToken);
 }
@@ -51,7 +43,6 @@ function keycloakAdmin(caller: Caller, accessToken: string): KeycloakAdmin {
 		});
 		if (!response.ok) {
 			const answer = await response.text();
-			// That something is not there is for the caller to judge.
 			if (response.status !== 404) {
 				console.error(
 					`Keycloak answered ${response.status} to ${method} /${path.join('/')}`,

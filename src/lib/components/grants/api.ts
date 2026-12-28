@@ -3,7 +3,6 @@ import { m } from '$lib/messages';
 
 export type Answer<T> = { ok: true; data: T } | { ok: false; refusal: GrantRefusal };
 
-/** Sends a request about grants or groups, and never throws: what fails is a refusal, too. */
 export async function ask<T>(
 	path: string,
 	{ method = 'GET', body, signal }: { method?: string; body?: unknown; signal?: AbortSignal } = {}

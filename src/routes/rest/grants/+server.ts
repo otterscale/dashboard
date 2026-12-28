@@ -12,11 +12,6 @@ export const GET: RequestHandler = ({ locals }) =>
 		json({ ...(await listGrants(session)), reserved: reservedGrants() })
 	);
 
-/**
- * Creates a grant. A name can still be in use from a grant that was deleted, and
- * its groups would take over that access, so the request says which of those
- * places the person has seen: `confirmed`, as an earlier refusal listed them.
- */
 export const POST: RequestHandler = ({ locals, request, fetch }) =>
 	asPlatformAdmin(locals.session, async (session) => {
 		const body = (await request.json().catch(() => null)) as {
