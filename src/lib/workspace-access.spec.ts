@@ -111,13 +111,20 @@ describe('the workspace forms', () => {
 		expect(sent()).toEqual({ namespace: 'w', members: [owner] });
 	});
 
-	it.each(['NO', 'on', 'y', '1_000', '0777', '12:30', '2026-12-28', '~', 'null', '儲存 #1'])(
-		'send the grant %j as a string',
-		(subject) => {
-			const groups = [{ subject, role: 'view' }];
-			const yaml = workspaceYaml(workspace('w', [owner], groups));
-			expect(parse(yaml, { version: '1.1' }).spec.groups).toEqual(groups);
-			expect(parse(yaml).spec.groups).toEqual(groups);
-		}
-	);
+	it.each([
+		...['NO', 'on', 'y', '~', 'null', '1_000', '0777', '12:30', '2026-12-28'],
+		...['0X1F', '0O17', '0B1', '1e3_0', 'a\u2028b', '儲存 #1', 'R&D "x" \\d']
+	])('send the grant %j as a text, whatever a cluster takes for something else', (subject) => {
+		const groups = [{ subject, role: 'view' }];
+		const yaml = workspaceYaml(workspace('w', [owner], groups));
+		expect(yaml).toContain(`subject: ${JSON.stringify(subject)}\n`);
+		expect(parse(yaml).spec.groups).toEqual(groups);
+	});
+
+	it('keep a label whose key is a boolean to a cluster', () => {
+		const labels = { on: '1', team: 'no' };
+		const yaml = workspaceYaml({ metadata: { labels } });
+		expect(parse(yaml, { version: '1.1' }).metadata.labels).toEqual(labels);
+		expect(yaml).toContain('team: "no"');
+	});
 });

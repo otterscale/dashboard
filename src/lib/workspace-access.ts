@@ -53,7 +53,14 @@ export function setGroups(workspace: object, groups: WorkspaceGroup[]): void {
 	else lodash.unset(workspace, ['spec', 'groups']);
 }
 
-/** Clusters read YAML 1.1, where a grant named `NO` or `1_000` is a string only in quotes. */
+/**
+ * A cluster takes more plain words for numbers and booleans than `yaml` knows, `0X1F`
+ * for one, so every text is quoted. `compat` is for the keys, which stay readable.
+ */
 export function workspaceYaml(workspace: object): string {
-	return stringify(workspace, { compat: 'yaml-1.1' });
+	return stringify(workspace, {
+		defaultStringType: 'QUOTE_DOUBLE',
+		defaultKeyType: 'PLAIN',
+		compat: 'yaml-1.1'
+	});
 }
