@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
 
 import {
+	setGroups,
 	supportsGroups,
 	type Workspace,
 	type WorkspaceGroup,
 	workspaceRole,
-	workspacesOf
+	workspacesOf,
+	workspaceSteps,
+	workspaceYaml
 } from './workspace-access';
 
 function workspace(
@@ -78,12 +82,42 @@ describe('workspacesOf', () => {
 	});
 });
 
-describe('supportsGroups', () => {
+describe('the workspace forms', () => {
 	const schema = (spec: object) => ({ properties: { spec: { properties: spec } } });
 
-	it('tells a tenant-operator with groups from one without', () => {
+	it('have a step for groups only with a tenant-operator that knows them', () => {
 		const groups = { items: { properties: { subject: {}, role: {} } } };
-		expect(supportsGroups(schema({ members: {}, groups }))).toBe(true);
-		expect(supportsGroups(schema({ members: {} }))).toBe(false);
+		const current = schema({ members: {}, groups });
+		expect(supportsGroups(current)).toBe(true);
+		expect(workspaceSteps(current)).toContain('groups');
+
+		const older = schema({ members: {} });
+		expect(supportsGroups(older)).toBe(false);
+		expect(workspaceSteps(older)).toEqual([
+			'members',
+			'network-isolation',
+			'resource-quota',
+			'review'
+		]);
 	});
+
+	it('send the groups that were chosen, and none once all are removed', () => {
+		const edited = workspace('w', [owner], [{ subject: 'qa', role: 'view' }]);
+		const sent = () => parse(workspaceYaml(edited)).spec;
+		setGroups(edited, [{ subject: 'ml-dev', role: 'edit' }]);
+		expect(sent().groups).toEqual([{ subject: 'ml-dev', role: 'edit' }]);
+
+		setGroups(edited, []);
+		expect(sent()).toEqual({ namespace: 'w', members: [owner] });
+	});
+
+	it.each(['NO', 'on', 'y', '1_000', '0777', '12:30', '2026-12-28', '~', 'null', '儲存 #1'])(
+		'send the grant %j as a string',
+		(subject) => {
+			const groups = [{ subject, role: 'view' }];
+			const yaml = workspaceYaml(workspace('w', [owner], groups));
+			expect(parse(yaml, { version: '1.1' }).spec.groups).toEqual(groups);
+			expect(parse(yaml).spec.groups).toEqual(groups);
+		}
+	);
 });

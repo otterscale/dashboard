@@ -13,7 +13,6 @@
 	import { getContext } from 'svelte';
 	import Monaco from 'svelte-monaco';
 	import { toast } from 'svelte-sonner';
-	import { stringify } from 'yaml';
 
 	import Form from '$lib/components/dynamic-form/form.svelte';
 	import RoleComboboxWidget from '$lib/components/dynamic-form/widgets/role-combobox.svelte';
@@ -27,7 +26,13 @@
 	import * as Item from '$lib/components/ui/item';
 	import { Progress } from '$lib/components/ui/progress/index.js';
 	import * as Tabs from '$lib/components/ui/tabs/index.js';
-	import { supportsGroups, type Workspace, type WorkspaceGroup } from '$lib/workspace-access';
+	import {
+		setGroups,
+		supportsGroups,
+		type Workspace,
+		workspaceSteps,
+		workspaceYaml
+	} from '$lib/workspace-access';
 
 	import WorkspaceGroups from '../utils/workspace-groups.svelte';
 	import type { Member } from './create.svelte';
@@ -63,13 +68,7 @@
 	const transport: Transport = getContext('transport');
 	const resourceClient = createClient(ResourceService, transport);
 
-	const steps = $derived([
-		'members',
-		...(supportsGroups(jsonSchema) ? ['groups'] : []),
-		'network-isolation',
-		'resource-quota',
-		'review'
-	]);
+	const steps = $derived(workspaceSteps(jsonSchema));
 	const firstStep = 'members';
 
 	let values = $state(getInitialValues());
@@ -81,7 +80,7 @@
 	let value = $derived.by(() => {
 		const filtered = lodash.cloneDeep(values) as typeof values & { status?: unknown };
 		delete filtered.status;
-		return stringify(filtered);
+		return workspaceYaml(filtered);
 	});
 	const currentIndex = $derived(steps.indexOf(currentStep));
 
@@ -119,14 +118,6 @@
 				'limits.nvidia.com/gpumem': '1'
 			}) as SchemaValue
 		};
-	}
-
-	function setGroups(groups: WorkspaceGroup[]) {
-		if (groups.length > 0) {
-			lodash.set(values, ['spec', 'groups'], groups);
-		} else {
-			lodash.unset(values, ['spec', 'groups']);
-		}
 	}
 
 	function initiate() {
@@ -314,7 +305,7 @@
 						groups={(object as Workspace | undefined)?.spec?.groups ?? []}
 						onprevious={handlePrevious}
 						onsubmit={(groups) => {
-							setGroups(groups);
+							setGroups(values, groups);
 							handleNext();
 						}}
 					/>

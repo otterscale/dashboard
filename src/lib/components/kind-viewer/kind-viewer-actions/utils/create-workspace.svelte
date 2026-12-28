@@ -20,7 +20,6 @@
 	import { getContext, type Snippet } from 'svelte';
 	import Monaco from 'svelte-monaco';
 	import { toast } from 'svelte-sonner';
-	import { stringify } from 'yaml';
 
 	import { page } from '$app/state';
 	import Form from '$lib/components/dynamic-form/form.svelte';
@@ -36,7 +35,13 @@
 	import { Progress } from '$lib/components/ui/progress/index.js';
 	import * as Tabs from '$lib/components/ui/tabs/index.js';
 	import { bump } from '$lib/stores/pulse.svelte';
-	import { supportsGroups, type WorkspaceGroup } from '$lib/workspace-access';
+	import {
+		setGroups,
+		supportsGroups,
+		type WorkspaceGroup,
+		workspaceSteps,
+		workspaceYaml
+	} from '$lib/workspace-access';
 
 	import WorkspaceGroups from './workspace-groups.svelte';
 
@@ -74,14 +79,7 @@
 	const transport: Transport = getContext('transport');
 	const resourceClient = createClient(ResourceService, transport);
 
-	const steps = $derived([
-		'metadata',
-		'members',
-		...(supportsGroups(jsonSchema) ? ['groups'] : []),
-		'network-isolation',
-		'resource-quota',
-		'review'
-	]);
+	const steps = $derived(['metadata', ...workspaceSteps(jsonSchema)]);
 	const firstStep = 'metadata';
 
 	let values = $state(getInitialValues());
@@ -90,7 +88,7 @@
 	let isSubmitting = $state(false);
 	let membersFormReference = $state(null);
 
-	let value = $derived(stringify(values));
+	let value = $derived(workspaceYaml(values));
 	const currentIndex = $derived(steps.indexOf(currentStep));
 
 	function getInitialValues() {
@@ -391,7 +389,7 @@
 						groups={[]}
 						onprevious={handlePrevious}
 						onsubmit={(groups) => {
-							values.spec.groups = groups.length > 0 ? groups : undefined;
+							setGroups(values, groups);
 							handleNext();
 						}}
 					/>

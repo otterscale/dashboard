@@ -1,5 +1,6 @@
 import type { TenantOtterscaleIoV1Alpha1Workspace } from '@otterscale/types';
 import lodash from 'lodash';
+import { stringify } from 'yaml';
 
 import type { User } from '$lib/server/session';
 
@@ -34,4 +35,25 @@ export function workspacesOf(workspaces: Workspace[], user: Who): Workspace[] {
 
 export function supportsGroups(workspaceSchema: object): boolean {
 	return lodash.has(workspaceSchema, 'properties.spec.properties.groups.items.properties.subject');
+}
+
+/** The steps both workspace forms share. */
+export function workspaceSteps(workspaceSchema: object): string[] {
+	return [
+		'members',
+		...(supportsGroups(workspaceSchema) ? ['groups'] : []),
+		'network-isolation',
+		'resource-quota',
+		'review'
+	];
+}
+
+export function setGroups(workspace: object, groups: WorkspaceGroup[]): void {
+	if (groups.length > 0) lodash.set(workspace, ['spec', 'groups'], groups);
+	else lodash.unset(workspace, ['spec', 'groups']);
+}
+
+/** Clusters read YAML 1.1, where a grant named `NO` or `1_000` is a string only in quotes. */
+export function workspaceYaml(workspace: object): string {
+	return stringify(workspace, { compat: 'yaml-1.1' });
 }
