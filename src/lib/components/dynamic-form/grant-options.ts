@@ -6,7 +6,6 @@ import { m } from '$lib/messages';
 
 import type { ComboboxEnumeration } from './widgets/combobox.svelte';
 
-/** Reads the grants once. A failure is thrown with the text to show, and read again the next time. */
 export function grantNamesOnce(): () => Promise<string[]> {
 	let names: Promise<string[]> | undefined;
 	return () =>

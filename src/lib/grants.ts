@@ -99,7 +99,6 @@ export type GrantRefusal =
 	| { code: 'confirm'; uses: ClusterUse[] }
 	| { code: 'invalid' | 'failed'; message: string };
 
-/** A group whose grant was not changed. */
 export interface GroupFailure {
 	id: string;
 	refusal: GrantRefusal;

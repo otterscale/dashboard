@@ -37,7 +37,6 @@ export function supportsGroups(workspaceSchema: object): boolean {
 	return lodash.has(workspaceSchema, 'properties.spec.properties.groups.items.properties.subject');
 }
 
-/** The steps both workspace forms share. */
 export function workspaceSteps(workspaceSchema: object): string[] {
 	return [
 		'members',
