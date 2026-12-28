@@ -23,7 +23,7 @@
 	import { toast } from 'svelte-sonner';
 
 	import * as env from '$app/env/public';
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto, invalidate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import {
@@ -45,6 +45,7 @@
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import * as Tooltip from '$lib/components/ui/tooltip';
 	import { m } from '$lib/messages';
+	import { SIGNED_IN_USER } from '$lib/signed-in-user';
 	import { breadcrumbs } from '$lib/stores';
 	import { pulse } from '$lib/stores/pulse.svelte';
 	import {
@@ -70,6 +71,15 @@
 	} = $props();
 
 	const current = $derived($breadcrumbs.at(-1));
+
+	// The grants shown are those of the token this data was loaded with. Reload
+	// them once a newer token is due, but only when the user does something: a
+	// timer would refresh the token of an unattended tab and so keep its login
+	// from ever going idle.
+	function refreshSignedInUser() {
+		if (Date.now() >= data.userCurrentUntil) invalidate(SIGNED_IN_USER);
+	}
+	afterNavigate(refreshSignedInUser);
 
 	const transport: Transport = getContext('transport');
 	const linkClient = createClient(LinkService, transport);
@@ -731,6 +741,8 @@
 	});
 </script>
 
+<svelte:window onfocus={refreshSignedInUser} />
+
 <svelte:head>
 	<title>{current ? `${current.title} - ${m.site_title()}` : m.site_title()}</title>
 </svelte:head>
@@ -854,7 +866,7 @@
 										{/each}
 									</DropdownMenu.RadioGroup>
 								{/if}
-								{#if data.user.roles.includes('admin')}
+								{#if data.user.grants.includes('admin')}
 									<RegisteClusterTrigger bind:open={importOpen} />
 								{/if}
 							</DropdownMenu.Group>

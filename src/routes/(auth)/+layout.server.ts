@@ -2,7 +2,11 @@ import { redirect } from '@sveltejs/kit';
 
 import * as env from '$app/env/private';
 import type { ClusterMetricsAccess } from '$lib/cluster-metrics-access';
+import { type AccessReview, checkClusterAdmin } from '$lib/server/access-review';
 import { checkClusterMetricsAccess } from '$lib/server/metrics-access';
+import { refreshDueAt } from '$lib/server/refresh';
+import { signedInUser } from '$lib/server/signed-in-user';
+import { SIGNED_IN_USER } from '$lib/signed-in-user';
 
 import type { LayoutServerLoad } from './$types';
 
@@ -18,67 +22,31 @@ import type { LayoutServerLoad } from './$types';
  */
 const agentValuesInsecureTLS = Boolean(env.NODE_EXTRA_CA_CERTS);
 
-export const load: LayoutServerLoad = async ({ locals, params, fetch }) => {
-	const user = locals.session?.user;
-	if (!user) {
+export const load: LayoutServerLoad = async ({ locals, params, fetch, depends }) => {
+	const session = locals.session;
+	if (!session) {
 		throw redirect(307, '/');
 	}
 
-	let isClusterAdmin = false;
+	// The layout asks for this again once a new token is due.
+	depends(SIGNED_IN_USER);
+
+	let clusterAdmin: AccessReview = 'denied';
 	let clusterMetricsAccess: ClusterMetricsAccess = 'denied';
-	if (params.cluster && user.sub) {
-		[isClusterAdmin, clusterMetricsAccess] = await Promise.all([
-			verifyClusterAdminStatus(fetch, params.cluster, user.sub).catch((error) => {
-				console.error('Failed to verify admin status:', error);
-				return false;
-			}),
+	if (params.cluster) {
+		[clusterAdmin, clusterMetricsAccess] = await Promise.all([
+			checkClusterAdmin(fetch, params.cluster),
 			checkClusterMetricsAccess(fetch, params.cluster)
 		]);
 	}
 
 	return {
-		user,
-		isClusterAdmin,
+		user: signedInUser(session),
+		userCurrentUntil: refreshDueAt(session.tokenSet.accessTokenExpiresAt),
+		isClusterAdmin: clusterAdmin === 'allowed',
 		clusterMetricsAccess,
 		// What pages draw from: only a yes counts, so unknown draws the regular view.
 		canViewClusterMetrics: clusterMetricsAccess === 'allowed',
 		agentValuesInsecureTLS
 	};
 };
-
-async function verifyClusterAdminStatus(
-	svelteFetch: typeof fetch,
-	cluster: string,
-	sub: string
-): Promise<boolean> {
-	const manifestBase64 = btoa(
-		JSON.stringify({
-			apiVersion: 'authorization.k8s.io/v1',
-			kind: 'SubjectAccessReview',
-			spec: {
-				resourceAttributes: { verb: '*', group: '*', resource: '*' },
-				user: sub
-			}
-		})
-	);
-	const response = await svelteFetch('/otterscale.resource.v1.ResourceService/Create', {
-		method: 'POST',
-		headers: {
-			'x-proxy-target': 'api',
-			'Content-Type': 'application/json'
-		},
-		body: JSON.stringify({
-			cluster,
-			namespace: '',
-			group: 'authorization.k8s.io',
-			version: 'v1',
-			resource: 'subjectaccessreviews',
-			manifest: manifestBase64
-		})
-	});
-
-	if (!response.ok) return false;
-
-	const data = (await response.json()) as { object?: { status?: { allowed?: boolean } } };
-	return data.object?.status?.allowed ?? false;
-}

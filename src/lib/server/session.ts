@@ -37,7 +37,7 @@ export function generateSessionToken(): string {
 
 export async function createSession(
 	token: string,
-	user: User,
+	user: SessionUser,
 	tokenSet: TokenSet
 ): Promise<Session> {
 	const sessionId = encodeHexLowerCase(sha256(new TextEncoder().encode(token)));
@@ -161,18 +161,23 @@ function cookieName(): string {
 // Types
 export type Session = {
 	id: string;
-	user: User;
+	user: SessionUser;
 	tokenSet: TokenSet;
 	expiresAt: Date;
 };
 
-export type User = {
+/** Who signed in. Their grants are not kept here: signedInUser reads them from the token. */
+export type SessionUser = {
 	sub: string;
 	username: string;
 	name: string;
 	email: string;
 	picture: string;
-	roles: string[];
+};
+
+export type User = SessionUser & {
+	/** The roles they hold of the dashboard's Keycloak client, personally or through a group. */
+	grants: string[];
 };
 
 export type TokenSet = {

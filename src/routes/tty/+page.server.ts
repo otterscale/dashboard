@@ -1,6 +1,7 @@
 import { redirect } from '@sveltejs/kit';
 
 import { resolve } from '$app/paths';
+import { signedInUser } from '$lib/server/signed-in-user';
 
 import type { PageServerLoad } from './$types';
 
@@ -10,6 +11,6 @@ export const load: PageServerLoad = async ({ locals }) => {
 	}
 
 	return {
-		user: locals.session.user
+		user: signedInUser(locals.session)
 	};
 };
