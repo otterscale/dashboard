@@ -1910,5 +1910,6 @@
 	"grants_signed_out": "You are signed out. Sign in again.",
 	"grants_not_found": "This grant no longer exists. Reload the page.",
 	"grants_group_not_found": "The group no longer exists in Keycloak.",
+	"grants_answer_lost": "The answer was lost, so it is not known whether everything was saved. Look in the list.",
 	"grants_failed": "The request failed: {message}"
 }

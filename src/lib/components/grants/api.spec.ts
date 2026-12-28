@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GroupRef } from '$lib/grants';
 import { m } from '$lib/messages';
 
-import { ask, explainGroups, explainUnchecked } from './api';
+import { ask, explain, explainGroups, explainUnchecked } from './api';
 
 afterEach(() => void vi.unstubAllGlobals());
 
@@ -15,6 +15,26 @@ describe('ask', () => {
 			ok: false,
 			refusal: { code: 'failed', message: '503 Unavailable' }
 		});
+	});
+
+	const cutOff = () => new Response('{"failed": [', { status: 200, statusText: 'OK' });
+
+	it.each(['POST', 'PATCH'])(
+		'does not say that a %s failed when its answer is lost',
+		async (method) => {
+			vi.stubGlobal('fetch', async () => cutOff());
+			const answer = await ask('/rest/grants', { method, body: {} });
+			expect(answer).toEqual({ ok: false, refusal: { code: 'answer_lost' } });
+			expect(explain({ code: 'answer_lost' })).toBe(m.grants_answer_lost());
+		}
+	);
+
+	it('says what is wrong with an answer it cannot read, not that its status is OK', async () => {
+		vi.stubGlobal('fetch', async () => cutOff());
+		const message = await cutOff()
+			.json()
+			.catch((e) => e.message);
+		expect(await ask('/rest/grants')).toEqual({ ok: false, refusal: { code: 'failed', message } });
 	});
 });
 

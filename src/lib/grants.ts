@@ -93,7 +93,7 @@ function useKey(use: ClusterUse): string {
 
 export type GrantRefusal =
 	| { code: 'signed_out' | 'not_platform_admin' | 'revoked' }
-	| { code: 'not_found' | 'group_not_found' | 'duplicate' }
+	| { code: 'not_found' | 'group_not_found' | 'duplicate' | 'answer_lost' }
 	| { code: 'name'; problem: GrantNameProblem }
 	| { code: 'in_use'; uses: ClusterUse[] }
 	| { code: 'confirm'; uses: ClusterUse[] }

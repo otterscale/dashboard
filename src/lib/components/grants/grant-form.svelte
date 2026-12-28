@@ -73,15 +73,15 @@
 		failure = '';
 		const answer = await save();
 		saving = false;
-		if (!answer.ok) return refused(answer.refusal);
-
-		const { failed } = answer.data;
-		if (failed.length > 0) {
+		const lasting = { duration: Infinity, closeButton: true };
+		if (!answer.ok) {
+			if (answer.refusal.code !== 'answer_lost') return refused(answer.refusal);
+			toast.warning(explain(answer.refusal), lasting);
+		} else if (answer.data.failed.length > 0) {
 			toast.warning(m.grants_partly_saved({ name: grant?.name ?? name }), {
-				description: explainGroups(failed, [...groups, ...before]),
-				descriptionClass: 'whitespace-pre-line',
-				duration: Infinity,
-				closeButton: true
+				...lasting,
+				description: explainGroups(answer.data.failed, [...groups, ...before]),
+				descriptionClass: 'whitespace-pre-line'
 			});
 		} else {
 			toast.success(grant ? m.grants_saved({ name: grant.name }) : m.grants_created({ name }));

@@ -1910,5 +1910,6 @@
 	"grants_signed_out": "你已登出，請重新登入。",
 	"grants_not_found": "這個授權已經不存在，請重新載入頁面。",
 	"grants_group_not_found": "這個群組已經不在 Keycloak 裡。",
+	"grants_answer_lost": "沒有收到完整的回應，不確定是否全部儲存成功。請在清單中確認。",
 	"grants_failed": "要求失敗：{message}"
 }

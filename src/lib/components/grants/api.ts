@@ -24,9 +24,12 @@ export async function ask<T>(
 			body: body === undefined ? undefined : JSON.stringify(body)
 		});
 		if (response.status === 204) return { ok: true, data: undefined as T };
-		const answer = await response.json().catch(() => {
-			throw new Error(`${response.status} ${response.statusText}`.trim());
+		const answer = await response.json().catch((e) => {
+			if (!response.ok) throw new Error(`${response.status} ${response.statusText}`.trim());
+			if (method === 'GET') throw e;
+			return null;
 		});
+		if (answer === null) return { ok: false, refusal: { code: 'answer_lost' } };
 		return response.ok ? { ok: true, data: answer } : { ok: false, refusal: answer };
 	} catch (e) {
 		return {
@@ -70,6 +73,8 @@ export function explain(refusal: GrantRefusal): string {
 			return m.grants_in_use();
 		case 'confirm':
 			return m.grants_confirm_again();
+		case 'answer_lost':
+			return m.grants_answer_lost();
 		default:
 			return m.grants_failed({ message: refusal.message ?? refusal.code });
 	}
