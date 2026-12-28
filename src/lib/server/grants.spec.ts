@@ -5,7 +5,8 @@ const { env } = vi.hoisted(() => ({
 		KEYCLOAK_REALM_URL: 'https://sso.example.com/realms/otterscale',
 		KEYCLOAK_CLIENT_ID: 'dashboard',
 		KEYCLOAK_CLIENT_SECRET: 'secret',
-		HARBOR_ADMIN_GRANT: 'registry_admin' as string | undefined
+		HARBOR_ADMIN_GRANT: 'registry_admin' as string | undefined,
+		GROUP_REMOVAL_DAYS: '10' as string | undefined
 	}
 }));
 vi.mock('$app/env/private', () => env);
@@ -22,6 +23,7 @@ const names = (...all: string[]) => Response.json(all.map((name) => ({ id: `id-$
 
 beforeEach(() => {
 	env.HARBOR_ADMIN_GRANT = 'registry_admin';
+	env.GROUP_REMOVAL_DAYS = '10';
 	requests = [];
 	answers = {
 		'POST /realms/otterscale/protocol/openid-connect/token': () =>
@@ -80,6 +82,32 @@ describe('listGrants', () => {
 		expect(grants.map(({ name, groups }) => [name, groups.length])).toEqual([['dev', 103]]);
 		const reads = requests.filter(({ request }) => request.includes('/roles'));
 		expect(new Set(reads.map(({ token }) => token))).toEqual(new Set(['Bearer user-token']));
+	});
+
+	it('marks the groups whose subgroups get the grant too, and those that will be removed', async () => {
+		const today = new Date().toISOString().slice(0, 10);
+		answers[`GET ${ADMIN}/clients/uuid/roles`] = () => names('dev');
+		answers[
+			`GET ${ADMIN}/clients/uuid/roles/dev/groups?first=0&max=100&briefRepresentation=false`
+		] = () =>
+			Response.json([
+				{ id: '1', name: 'teams' },
+				{ id: '2', name: 'ops' },
+				{ id: '3', name: 'removed meanwhile', attributes: { 'missing-since': [today] } }
+			]);
+		answers[`GET ${ADMIN}/groups/1`] = () => Response.json({ id: '1', subGroupCount: 1 });
+		answers[`GET ${ADMIN}/groups/2`] = () => Response.json({ id: '2', subGroupCount: 0 });
+
+		const session = { tokenSet: { accessToken: 'user-token' } } as Session;
+		const missing = async () => (await listGrants(session)).grants[0].groups[1].missing;
+		expect((await listGrants(session)).grants[0].groups).toEqual([
+			{ id: '2', name: 'ops' },
+			{ id: '3', name: 'removed meanwhile', missing: { daysLeft: 10 } },
+			{ id: '1', name: 'teams', hasSubgroups: true }
+		]);
+
+		env.GROUP_REMOVAL_DAYS = '';
+		expect(await missing()).toEqual({});
 	});
 });
 

@@ -8,7 +8,8 @@ export interface KeycloakGroup {
 	attributes?: Record<string, string[]>;
 }
 
-export function groupRef(group: KeycloakGroup): GroupRef {
+/** Without `removalDays`, nothing removes a group that is missing in the directory. */
+export function groupRef(group: KeycloakGroup, removalDays: number | null): GroupRef {
 	const attribute = (name: string) => group.attributes?.[name]?.[0];
 	const name = attribute('sAMAccountName') ?? attribute('cn');
 	const dn = attribute('distinguishedName') ?? attribute('entryDN');
@@ -18,8 +19,16 @@ export function groupRef(group: KeycloakGroup): GroupRef {
 		id: group.id,
 		name: name ?? group.name,
 		...(ou && { ou }),
-		...(missingSince && { missingSince })
+		...(group.subGroupCount && { hasSubgroups: true }),
+		...(missingSince && {
+			missing: removalDays === null ? {} : { daysLeft: daysLeft(missingSince, removalDays) }
+		})
 	};
+}
+
+function daysLeft(missingSince: string, removalDays: number): number {
+	const days = Math.floor((Date.now() - Date.parse(`${missingSince}T00:00:00Z`)) / 86_400_000);
+	return Math.max(0, removalDays - days);
 }
 
 function parentPath({ name, path = '' }: KeycloakGroup): string {

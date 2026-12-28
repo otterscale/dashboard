@@ -35,6 +35,11 @@ export function reservedGrants(): string[] {
 	return [PLATFORM_ADMIN_GRANT, env.HARBOR_ADMIN_GRANT];
 }
 
+function groupRefs(groups: KeycloakGroup[]): GroupRef[] {
+	const days = Number.parseInt(env.GROUP_REMOVAL_DAYS ?? '', 10);
+	return groups.map((group) => groupRef(group, Number.isNaN(days) ? null : days)).sort(byName);
+}
+
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
 
 export async function listGrantNames(): Promise<GrantName[]> {
@@ -56,10 +61,16 @@ export async function listGrants(session: Session): Promise<GrantList> {
 		.filter(({ name }) => !reserved.includes(name))
 		.sort(byName);
 	const names = roles.flatMap(({ name }) => parseGrantName(name, reserved) ?? []);
+	const holders = await mapLimited(names, 8, (name) =>
+		groupsWith(keycloak, [...path, name, 'groups'])
+	);
+	const counts = await subgroupCounts(keycloak, holders.flat());
 	return {
-		grants: await mapLimited(names, 8, async (name) => ({
+		grants: names.map((name, i) => ({
 			name,
-			groups: (await groupsWith(keycloak, [...path, name, 'groups'])).map(groupRef).sort(byName)
+			groups: groupRefs(
+				holders[i].map((group) => ({ ...group, subGroupCount: counts.get(group.id) }))
+			)
 		})),
 		unusable: roles.map(({ name }) => name).filter((name) => !parseGrantName(name, reserved))
 	};
@@ -76,6 +87,23 @@ async function groupsWith(keycloak: KeycloakAdmin, path: string[]): Promise<Keyc
 		groups.push(...page);
 		if (page.length < ROLE_GROUPS_PAGE) return groups;
 	}
+}
+
+/** Keycloak leaves `subGroupCount` out when it lists the groups of a role. */
+async function subgroupCounts(
+	keycloak: KeycloakAdmin,
+	groups: KeycloakGroup[]
+): Promise<Map<string, number | undefined>> {
+	const ids = [...new Set(groups.map(({ id }) => id))];
+	const counts = await mapLimited(ids, 8, async (id) => {
+		try {
+			return (await keycloak.get<KeycloakGroup>(['groups', id])).subGroupCount;
+		} catch (e) {
+			if (e instanceof KeycloakError && e.status === 404) return undefined;
+			throw e;
+		}
+	});
+	return new Map(ids.map((id, i) => [id, counts[i]]));
 }
 
 export async function grantExists(session: Session, name: GrantName): Promise<boolean> {
@@ -206,7 +234,7 @@ async function loadGroups(): Promise<GroupRef[]> {
 	};
 	await read(['groups']);
 
-	const refs = groups.map(groupRef).sort(byName);
+	const refs = groupRefs(groups);
 	knownGroups = { groups: refs, at: Date.now() };
 	return refs;
 }

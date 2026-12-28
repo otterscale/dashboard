@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
 	type ClusterUse,
-	daysUntilRemoval,
 	grantNameProblem,
 	parseGrantName,
 	sameUse,
@@ -69,20 +68,6 @@ describe('suggestGrantName', () => {
 
 	it('cuts a long name', () => {
 		expect(grantNameProblem(suggestGrantName('群'.repeat(300)), reserved)).toBeNull();
-	});
-});
-
-describe('daysUntilRemoval', () => {
-	const now = new Date('2026-12-28T23:30:00Z');
-
-	it.each([
-		['2026-12-28', 30],
-		['2026-12-27', 29],
-		['2026-11-29', 1],
-		['2026-11-28', 0],
-		['2026-01-01', 0]
-	])('since %s leaves %i', (since, days) => {
-		expect(daysUntilRemoval(since, now)).toBe(days);
 	});
 });
 

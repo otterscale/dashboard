@@ -4,7 +4,8 @@ vi.mock('$app/env/private', () => ({
 	KEYCLOAK_REALM_URL: 'https://sso.example.com/realms/otterscale',
 	KEYCLOAK_CLIENT_ID: 'dashboard',
 	KEYCLOAK_CLIENT_SECRET: 'secret',
-	HARBOR_ADMIN_GRANT: 'registry_admin'
+	HARBOR_ADMIN_GRANT: 'registry_admin',
+	GROUP_REMOVAL_DAYS: '30'
 }));
 
 import type { ClusterUse } from '$lib/grants';

@@ -51,19 +51,13 @@ export interface GroupRef {
 	id: string;
 	name: string;
 	ou?: string;
-	missingSince?: string;
+	hasSubgroups?: true;
+	missing?: { daysLeft?: number };
 }
 
 export interface Grant {
 	name: GrantName;
 	groups: GroupRef[];
-}
-
-const MISSING_DAYS = 30;
-
-export function daysUntilRemoval(missingSince: string, now: Date): number {
-	const days = Math.floor((now.getTime() - Date.parse(`${missingSince}T00:00:00Z`)) / 86_400_000);
-	return Math.max(0, MISSING_DAYS - days);
 }
 
 export interface GrantUse {
