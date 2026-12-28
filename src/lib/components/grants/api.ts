@@ -77,7 +77,10 @@ export function explain(refusal: GrantRefusal): string {
 
 /** A line for every reason, with the groups it kept from changing. */
 export function explainGroups(failed: GroupFailure[], groups: GroupRef[]): string {
-	const nameOf = (id: string) => groups.find((group) => group.id === id)?.name ?? id;
+	const nameOf = (id: string) => {
+		const { name, ou } = groups.find((group) => group.id === id) ?? { name: id };
+		return ou ? m.grants_group_in_ou({ name, ou }) : name;
+	};
 	const byReason = lodash.groupBy(failed, ({ refusal }) => explain(refusal));
 	return Object.entries(byReason)
 		.map(([reason, all]) =>

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GroupRef } from '$lib/grants';
 import { m } from '$lib/messages';
 
-import { ask, explain, explainGroups, explainUnchecked } from './api';
+import { ask, explainGroups, explainUnchecked } from './api';
 
 afterEach(() => void vi.unstubAllGlobals());
 
@@ -19,19 +19,29 @@ describe('ask', () => {
 });
 
 describe('explainGroups', () => {
-	it('names the groups under each reason', () => {
-		const groups: GroupRef[] = ['QA', 'Ops', 'Dev'].map((name, i) => ({ id: `${i}`, name }));
+	it('names the groups under each reason, with the OU that tells them apart', () => {
+		const groups: GroupRef[] = [
+			{ id: '0', name: 'QA', ou: 'corp.example/TeamA' },
+			{ id: '1', name: 'QA', ou: 'corp.example/TeamB' },
+			{ id: '2', name: 'Ops' },
+			{ id: '3', name: 'Dev' },
+			{ id: '4', name: 'Web' }
+		];
+		const message = 'Keycloak answered 500';
 		const lines = explainGroups(
 			[
 				{ id: '0', refusal: { code: 'revoked' } },
 				{ id: '1', refusal: { code: 'group_not_found' } },
-				{ id: '2', refusal: { code: 'revoked' } }
+				{ id: '2', refusal: { code: 'revoked' } },
+				{ id: '3', refusal: { code: 'failed', message } },
+				{ id: '4', refusal: { code: 'failed', message } }
 			],
 			groups
 		).split('\n');
 		expect(lines).toEqual([
-			`QA, Dev: ${explain({ code: 'revoked' })}`,
-			`Ops: ${explain({ code: 'group_not_found' })}`
+			`QA (corp.example/TeamA), Ops: ${m.grants_revoked()}`,
+			`QA (corp.example/TeamB): ${m.grants_group_not_found()}`,
+			`Dev, Web: ${m.grants_failed({ message })}`
 		]);
 	});
 });

@@ -13,9 +13,10 @@ export class KeycloakError extends Error {
 	constructor(
 		readonly status: number,
 		readonly caller: Caller,
-		message: string
+		message: string,
+		options?: ErrorOptions
 	) {
-		super(message);
+		super(message, options);
 		this.name = 'KeycloakError';
 	}
 }
@@ -47,11 +48,11 @@ function keycloakAdmin(caller: Caller, accessToken: string): KeycloakAdmin {
 			body: body === undefined ? undefined : JSON.stringify(body)
 		});
 		if (!response.ok) {
-			const answer = await response.text();
+			const cause = `${method} /${path.join('/')}: ${await response.text()}`;
 			const status = `${response.status} ${response.statusText}`.trim();
-			const message = `Keycloak answered ${status} to ${CALLERS[caller]} (${method} /${path.join('/')})`;
-			if (response.status !== 404) console.error(message, answer);
-			throw new KeycloakError(response.status, caller, message);
+			const message = `Keycloak answered ${status} to ${CALLERS[caller]}`;
+			if (response.status !== 404) console.error(message, cause);
+			throw new KeycloakError(response.status, caller, message, { cause });
 		}
 		return response;
 	}

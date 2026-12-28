@@ -68,16 +68,17 @@ describe('the Keycloak Admin API', () => {
 		await expect(refusal).rejects.toMatchObject({ status: 403, caller: 'signed-in-user' });
 	});
 
-	it('says whom Keycloak refused, and what', async () => {
+	it('says whom Keycloak refused, and leaves the request to the log', async () => {
 		fetchMock.mockImplementation(async (url) =>
 			String(url).endsWith('/token')
 				? Response.json({ access_token: 'own-token' })
 				: new Response('no', { status: 403, statusText: 'Forbidden' })
 		);
-		const own =
-			"Keycloak answered 403 Forbidden to the dashboard's own service account (GET /groups)";
-		await expect((await asServiceAccount()).get(['groups'])).rejects.toThrow(own);
-		expect(console.error).toHaveBeenLastCalledWith(own, 'no');
+		const own = "Keycloak answered 403 Forbidden to the dashboard's own service account";
+		const cause = 'GET /groups/1: no';
+		const refusal = (await asServiceAccount()).get(['groups', '1']);
+		await expect(refusal).rejects.toMatchObject({ message: own, cause });
+		expect(console.error).toHaveBeenLastCalledWith(own, cause);
 		await expect(asSignedInUser(session).get(['groups'])).rejects.toThrow('to the signed-in user');
 	});
 
