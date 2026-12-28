@@ -36,7 +36,6 @@
 	import ShieldIcon from '@lucide/svelte/icons/shield';
 	import ZapIcon from '@lucide/svelte/icons/zap';
 	import { ResourceService } from '@otterscale/api/resource/v1';
-	import { type TenantOtterscaleIoV1Alpha1Workspace } from '@otterscale/types';
 	import type { Schema } from '@sjsf/form';
 	import { getContext } from 'svelte';
 	import { type Component, onMount } from 'svelte';
@@ -55,6 +54,7 @@
 	import type { User } from '$lib/server/session';
 	import { role } from '$lib/stores';
 	import { cn } from '$lib/utils';
+	import { type Workspace, workspaceRole } from '$lib/workspace-access';
 
 	import CreateWorkspaceTrigger from './create-workspace-trigger.svelte';
 
@@ -65,7 +65,7 @@
 		workspace
 	}: {
 		cluster: string;
-		workspaces: TenantOtterscaleIoV1Alpha1Workspace[];
+		workspaces: Workspace[];
 		user: User;
 		workspace?: string;
 	} = $props();
@@ -153,15 +153,7 @@
 	}
 
 	$effect(() => {
-		if (activeWorkspace) {
-			role.set(
-				activeWorkspace.spec.members?.find(
-					(u: { subject?: string; role?: string }) => u.subject === user.sub
-				)?.role ?? ''
-			);
-		} else {
-			role.set('');
-		}
+		role.set((activeWorkspace && workspaceRole(activeWorkspace, user)) ?? '');
 	});
 </script>
 
@@ -257,9 +249,7 @@
 										{activeWorkspace.metadata?.name}
 									</span>
 									<span class="flex items-center gap-2 truncate text-xs text-muted-foreground">
-										{activeWorkspace.spec.members?.find(
-											(u: { subject?: string; role?: string }) => u.subject === user.sub
-										)?.role}
+										{workspaceRole(activeWorkspace, user)}
 									</span>
 								{:else}
 									<span class="truncate font-medium"> {m.site_title()} </span>
@@ -291,9 +281,7 @@
 						<div class="grid flex-1 text-start text-xs leading-tight">
 							<span class="truncate font-medium">{workspace.metadata?.name}</span>
 							<span class="truncate text-[10px] text-muted-foreground"
-								>{workspace.spec.members?.find(
-									(u: { subject?: string; role?: string }) => u.subject === user.sub
-								)?.role}</span
+								>{workspaceRole(workspace, user)}</span
 							>
 						</div>
 						<DropdownMenu.Shortcut

@@ -22,7 +22,6 @@
 	import { SvelteMap } from 'svelte/reactivity';
 	import { toast } from 'svelte-sonner';
 
-	import { page } from '$app/state';
 	import { DynamicTable, SearchParametersTableState } from '$lib/components/dynamic-table';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import * as Empty from '$lib/components/ui/empty/index.js';
@@ -131,7 +130,7 @@
 
 	// Each row is stamped with its workspace as it arrives, so the column sorts and searches like
 	// any other. The workspace list is not waited for: rows that came first are stamped when it
-	// lands. A cluster admin reads every workspace, anyone else the ones they belong to.
+	// lands. Everyone signed in may list the workspaces, so no row a viewer can read stays unnamed.
 	let workspaces = new Map<string, string>();
 	function toDatum(object: unknown): Record<string, JsonValue> {
 		const datum = getData(apiResource, object as JsonObject);
@@ -145,8 +144,7 @@
 				cluster: cluster,
 				group: 'tenant.otterscale.io',
 				version: 'v1alpha1',
-				resource: 'workspaces',
-				labelSelector: isClusterAdmin ? '' : `user.otterscale.io/${page.data.user?.sub ?? ''}`
+				resource: 'workspaces'
 			} as ListRequest);
 			if (isDestroyed) return;
 			workspaces = workspacesByNamespace(response.items.map((item) => item.object));

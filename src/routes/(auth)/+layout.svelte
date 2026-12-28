@@ -18,7 +18,6 @@
 	import UserStarIcon from '@lucide/svelte/icons/user-star';
 	import { type Link, LinkService } from '@otterscale/api/link/v1';
 	import { ResourceService } from '@otterscale/api/resource/v1';
-	import type { TenantOtterscaleIoV1Alpha1Workspace } from '@otterscale/types';
 	import { getContext, onMount, type Snippet } from 'svelte';
 	import { toast } from 'svelte-sonner';
 
@@ -59,6 +58,7 @@
 		WorkspaceReleaseLabelSelector
 	} from '$lib/utils/helm-release';
 	import { hasRookCephCRD } from '$lib/utils/rook-ceph';
+	import { type Workspace, workspacesOf } from '$lib/workspace-access';
 
 	import type { LayoutData } from './$types';
 
@@ -87,7 +87,9 @@
 
 	let activeCluster = $state(page.params.cluster ?? '');
 	let links = $state<Link[]>([]);
-	let workspaces = $state<TenantOtterscaleIoV1Alpha1Workspace[]>([]);
+	// Every workspace of the cluster. Which of them are the user's follows their grants.
+	let clusterWorkspaces = $state.raw<Workspace[]>([]);
+	const workspaces = $derived(workspacesOf(clusterWorkspaces, data.user));
 
 	let sidebarOpen = $state(true);
 	let importOpen = $state(false);
@@ -105,22 +107,18 @@
 		}
 	}
 
-	async function fetchWorkspaces(
-		cluster: string,
-		signal?: AbortSignal
-	): Promise<TenantOtterscaleIoV1Alpha1Workspace[]> {
+	async function fetchWorkspaces(cluster: string, signal?: AbortSignal): Promise<Workspace[]> {
 		try {
 			const response = await resourceClient.list(
 				{
 					cluster: cluster,
 					group: 'tenant.otterscale.io',
 					version: 'v1alpha1',
-					resource: 'workspaces',
-					labelSelector: 'user.otterscale.io/' + data.user.sub
+					resource: 'workspaces'
 				},
 				{ signal }
 			);
-			return response.items.map((item) => item.object as TenantOtterscaleIoV1Alpha1Workspace);
+			return response.items.map((item) => item.object as Workspace);
 		} catch (error) {
 			if (signal?.aborted) throw error;
 			console.error('Failed to fetch workspaces:', error);
@@ -130,7 +128,7 @@
 
 	async function onClusterChange(cluster: string) {
 		const newWorkspaces = await fetchWorkspaces(cluster);
-		const workspace = newWorkspaces[0]?.metadata?.name;
+		const workspace = workspacesOf(newWorkspaces, data.user)[0]?.metadata?.name;
 
 		if (workspace) {
 			await goto(
@@ -140,7 +138,7 @@
 			await goto(resolve('/(auth)/[cluster]/console', { cluster }));
 		}
 
-		workspaces = newWorkspaces;
+		clusterWorkspaces = newWorkspaces;
 		toast.success(m.switch_cluster({ name: cluster }));
 	}
 
@@ -148,7 +146,7 @@
 	onMount(async () => {
 		links = await fetchClusters();
 		if (activeCluster) {
-			workspaces = await fetchWorkspaces(activeCluster);
+			clusterWorkspaces = await fetchWorkspaces(activeCluster);
 		}
 		isMounted = true;
 	});
@@ -160,7 +158,7 @@
 		const abortController = new AbortController();
 		fetchWorkspaces(activeCluster, abortController.signal)
 			.then((resources) => {
-				if (!abortController.signal.aborted) workspaces = resources;
+				if (!abortController.signal.aborted) clusterWorkspaces = resources;
 			})
 			.catch((err) => {
 				if (!abortController.signal.aborted) console.error(err);

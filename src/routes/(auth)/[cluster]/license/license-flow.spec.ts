@@ -25,12 +25,17 @@ const WORKSPACE = 'ws1';
 const SETUP = `/${CLUSTER}/license`;
 const LIST = `/${CLUSTER}/${WORKSPACE}/license`;
 
-/** The API answers the setup page's "first workspace" lookup with WORKSPACE. */
-const apiFetch = vi.fn(
-	async () =>
-		new Response(JSON.stringify({ items: [{ object: { metadata: { name: WORKSPACE } } }] }), {
-			status: 200
-		})
+const user = { sub: 'admin-sub', grants: ['ml-dev'] };
+
+const workspace = (name: string, groups: { subject: string; role: string }[]) => ({
+	object: { metadata: { name }, spec: { members: [{ subject: 'someone', role: 'admin' }], groups } }
+});
+
+/** The API lists every workspace; WORKSPACE is the one the user reaches, through a grant. */
+const apiFetch = vi.fn(async () =>
+	Response.json({
+		items: [workspace('other', []), workspace(WORKSPACE, [{ subject: 'ml-dev', role: 'edit' }])]
+	})
 ) as unknown as typeof globalThis.fetch;
 
 /** Runs a load and returns where it redirects, or null when it returns data. */
@@ -65,7 +70,7 @@ async function visitSetup() {
 	const { data } = await visit('/(auth)/[cluster]/license');
 	return redirectOf(() =>
 		setupLoad({
-			parent: async () => ({ ...data, user: { sub: 'admin-sub' } }),
+			parent: async () => ({ ...data, user }),
 			params: { cluster: CLUSTER },
 			fetch: apiFetch
 		} as unknown as SetupLoadArgs)
