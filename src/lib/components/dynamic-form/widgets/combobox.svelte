@@ -59,6 +59,7 @@
 
 	let filterValue = $state((value as string) ?? '');
 	let enumerations = $state<ComboboxEnumeration[]>([]);
+	let failure = $state('');
 
 	const enumerationsProvider = $derived(
 		retrieveUiOption(ctx, config, 'TailoredComboboxEnumerations') as (
@@ -70,10 +71,12 @@
 			enumerationsProvider(filterValue)
 				.then((result) => {
 					enumerations = result ?? [];
+					failure = '';
 				})
 				.catch((error) => {
 					console.error('Failed to fetch enumerations:', error);
 					enumerations = [];
+					failure = error.message;
 				});
 		}
 	});
@@ -103,7 +106,7 @@
 	);
 	let visibleOptions = $derived(visibility);
 	const filteredOptions = $derived(
-		optionsProxy.filter((option) => option.label.includes(filterValue))
+		optionsProxy.filter((option) => option.label.includes(filterValue.trim()))
 	);
 	$effect(() => {
 		if (open === false) {
@@ -168,7 +171,7 @@
 							<Empty.Media>
 								<SearchXIcon />
 							</Empty.Media>
-							<Empty.Description>{emptyText}</Empty.Description>
+							<Empty.Description>{failure || emptyText}</Empty.Description>
 						</Empty.Header>
 					</Empty.Root>
 				{/if}

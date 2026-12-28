@@ -21,10 +21,17 @@
 
 	let open = $state(false);
 	let names = $state<string[] | null>(null);
+	let failure = $state('');
 	const grantNames = grantNamesOnce();
 
 	async function handleOpenChange(isOpen: boolean) {
-		if (isOpen) names = await grantNames();
+		if (!isOpen) return;
+		failure = '';
+		try {
+			names = await grantNames();
+		} catch (error) {
+			failure = (error as Error).message;
+		}
 	}
 
 	function toggle(name: string) {
@@ -77,7 +84,9 @@
 			<Command.Root>
 				<Command.Input placeholder={m.workspace_select_grant()} />
 				<Command.List>
-					{#if names === null}
+					{#if failure}
+						<p class="p-4 text-sm text-destructive">{failure}</p>
+					{:else if names === null}
 						<Command.Loading>{m.import_cluster_searching()}</Command.Loading>
 					{:else}
 						<Command.Empty>{m.grants_none_found()}</Command.Empty>
