@@ -7,9 +7,13 @@ vi.mock('$app/env/private', () => ({
 vi.mock('$lib/server/redis', () => ({ redis: {} }));
 vi.mock('$lib/server/keycloak', () => ({ keycloak: {} }));
 
+import type { SelfSubjectRulesReviewStatus } from '$lib/server/rules-review';
 import type { Session } from '$lib/server/session';
+import { refreshAccess } from '$lib/user-access';
 
 import { GET } from '../rest/user-access/+server';
+import { load as workspaceLoad } from './[cluster]/[workspace]/+layout';
+import { load as workspaceServerLoad } from './[cluster]/[workspace]/+layout.server';
 import { load as universalLoad } from './+layout';
 import { load as serverLoad } from './+layout.server';
 
@@ -26,24 +30,42 @@ function signedIn(roles: string[]): Session {
 	} as Session;
 }
 
+type Api = (path: string, init: RequestInit) => Promise<Response>;
+
 const allowed = (value: boolean) => async () =>
 	Response.json({ object: { status: { allowed: value } } });
 const down = async () => new Response(null, { status: 503 });
 
+const asked = (init: RequestInit) => {
+	const { cluster, resource, name, manifest } = JSON.parse(init.body as string);
+	return { cluster, resource, name, spec: manifest && JSON.parse(atob(manifest)).spec };
+};
+
 /** What the pages get when they are loaded, and what the load says it depends on. */
-async function open(session: Session | null, api: () => Promise<Response>, cluster?: string) {
+async function open(session: Session | null, api: Api, cluster?: string) {
 	const event = { locals: { session }, params: { cluster }, fetch: vi.fn(api) };
 	const data = await serverLoad(event as unknown as Parameters<typeof serverLoad>[0]);
 	const depends = vi.fn();
-	const page = universalLoad({ data, depends } as unknown as Parameters<typeof universalLoad>[0]);
-	return { page: (await page)!, depends, fetch: event.fetch };
+	const again = async () =>
+		(await universalLoad({ data, depends } as unknown as Parameters<typeof universalLoad>[0]))!;
+	return { page: await again(), again, depends, fetch: event.fetch };
 }
 
-async function refresh(session: Session | null, api: () => Promise<Response>, cluster = '') {
-	const url = new URL(`https://dash.example.com/rest/user-access?cluster=${cluster}`);
+async function refresh(session: Session | null, api: Api, query: Record<string, string> = {}) {
+	const url = new URL('https://dash.example.com/rest/user-access');
+	url.search = new URLSearchParams(query).toString();
 	const event = { locals: { session }, url, fetch: vi.fn(api) };
 	const response = await GET(event as unknown as Parameters<typeof GET>[0]);
 	return { access: await response.json(), fetch: event.fetch };
+}
+
+/** The browser asks the endpoint, once a newer token is due. */
+function browserAsks(session: Session, api: Api) {
+	vi.advanceTimersByTime(240_000);
+	vi.stubGlobal('fetch', async (path: string) => {
+		const { searchParams } = new URL(path, 'https://dash.example.com');
+		return Response.json((await refresh(session, api, Object.fromEntries(searchParams))).access);
+	});
 }
 
 beforeEach(() => {
@@ -52,6 +74,7 @@ beforeEach(() => {
 });
 afterEach(() => {
 	vi.useRealTimers();
+	vi.unstubAllGlobals();
 	vi.restoreAllMocks();
 });
 
@@ -86,7 +109,7 @@ describe('the access of the signed-in user', () => {
 	});
 
 	it('is refreshed with the same questions, for as long as the token stays current', async () => {
-		const { access, fetch } = await refresh(signedIn(['qa']), allowed(true), 'c1');
+		const { access, fetch } = await refresh(signedIn(['qa']), allowed(true), { cluster: 'c1' });
 		expect(access).toEqual({
 			user: { sub: 'u1', username: 'amy', name: 'Amy', email: '', picture: '', grants: ['qa'] },
 			clusterAdmin: 'allowed',
@@ -102,6 +125,106 @@ describe('the access of the signed-in user', () => {
 
 	it('is for signed-in users only', async () => {
 		await expect(open(null, allowed(true), 'c1')).rejects.toMatchObject({ location: '/' });
-		await expect(refresh(null, allowed(true), 'c1')).rejects.toMatchObject({ status: 401 });
+		await expect(refresh(null, allowed(true), { cluster: 'c1' })).rejects.toMatchObject({
+			status: 401
+		});
+	});
+});
+
+describe('the rules of the open workspace', () => {
+	const rules = (...verbs: string[]): SelfSubjectRulesReviewStatus => ({
+		resourceRules: [{ verbs, apiGroups: [''], resources: ['pods'] }],
+		incomplete: false
+	});
+	const reviews: string[] = [];
+	const cluster =
+		(status: object | null, { namespace = 'ns-ml' } = {}): Api =>
+		async (path, init) => {
+			const { cluster, resource, name, spec } = asked(init);
+			if (path.endsWith('/Get')) {
+				const found = cluster === 'c1' && resource === 'workspaces' && name === 'ml';
+				return found ? Response.json({ object: { spec: { namespace } } }) : down();
+			}
+			if (resource !== 'selfsubjectrulesreviews') return allowed(true)();
+			reviews.push(`${cluster}/${spec.namespace}`);
+			return status ? Response.json({ object: { status } }) : down();
+		};
+
+	async function openWorkspace(api: Api) {
+		const event = {
+			params: { cluster: 'c1', workspace: 'ml' },
+			fetch: vi.fn(api),
+			depends: vi.fn()
+		};
+		type Event = Parameters<typeof workspaceServerLoad>[0];
+		const data = await workspaceServerLoad(event as unknown as Event);
+		const depends = vi.fn();
+		const again = async () =>
+			(await workspaceLoad({ data, depends } as unknown as Parameters<typeof workspaceLoad>[0]))!;
+		return { page: await again(), again, depends, serverDepends: event.depends };
+	}
+
+	beforeEach(() => {
+		reviews.length = 0;
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+	});
+
+	it('are loaded with its namespace, and never by a request of invalidate()', async () => {
+		const { page, depends, serverDepends } = await openWorkspace(cluster(rules('get')));
+		expect(page).toMatchObject({
+			namespace: 'ns-ml',
+			selfsubjectrulesreviewStatus: rules('get')
+		});
+		expect(depends).toHaveBeenCalledWith('app:user-access');
+		expect(serverDepends).not.toHaveBeenCalled();
+	});
+
+	it('change after a refresh, which asks about the namespace that is known', async () => {
+		const { page: access } = await open(signedIn(['qa']), allowed(true), 'c1');
+		const { page, again } = await openWorkspace(cluster(rules('get')));
+
+		browserAsks(signedIn(['qa']), cluster(rules('get', 'list'), { namespace: 'not read again' }));
+		await refreshAccess(access.loadedAccess, 'c1', page.loadedWorkspace);
+		expect(await again()).toMatchObject({
+			namespace: 'ns-ml',
+			selfsubjectrulesreviewStatus: rules('get', 'list')
+		});
+		expect(reviews).toEqual(['c1/ns-ml', 'c1/ns-ml']);
+	});
+
+	it.each([
+		['cannot be read', null],
+		['come back without a status', {}]
+	])('stay what they were when they %s', async (_, status) => {
+		const { page: access } = await open(signedIn(['qa']), allowed(true), 'c1');
+		const { page, again } = await openWorkspace(cluster(rules('get')));
+
+		browserAsks(signedIn(['dev']), cluster(status));
+		const newer = await refreshAccess(access.loadedAccess, 'c1', page.loadedWorkspace);
+		expect(newer.user.grants).toEqual(['dev']);
+		expect((await again()).selfsubjectrulesreviewStatus).toEqual(rules('get'));
+	});
+
+	it('are unknown, not empty, when they cannot be read with the page', async () => {
+		const { page } = await openWorkspace(cluster(null));
+		expect(page).toMatchObject({
+			namespace: 'ns-ml',
+			selfsubjectrulesreviewStatus: { resourceRules: [], incomplete: true }
+		});
+	});
+
+	it.each([
+		[{ ...rules('get'), incomplete: true }, true],
+		[{ ...rules('get'), evaluationError: 'role not found' }, true],
+		[rules('get'), false]
+	])('are incomplete when the cluster says so: %j', async (status, incomplete) => {
+		const { page } = await openWorkspace(cluster(status));
+		expect(page.selfsubjectrulesreviewStatus).toMatchObject({ incomplete });
+	});
+
+	it('are only asked for in a workspace', async () => {
+		const { access } = await refresh(signedIn([]), cluster(rules('get')), { cluster: 'c1' });
+		expect(access).not.toHaveProperty('rules');
+		expect(reviews).toEqual([]);
 	});
 });

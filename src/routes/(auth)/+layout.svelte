@@ -75,10 +75,14 @@
 
 	// Ask again once a newer token is due, but only when the user does something: a
 	// timer would refresh the token of an unattended tab and so keep its login from
-	// ever going idle. The answer is here before invalidate(), whose own requests
-	// would reload the whole page when they fail.
+	// ever going idle. refreshAccess() asks, not a server load: when a request of
+	// invalidate() fails, SvelteKit reloads the whole page.
 	async function refreshUser() {
-		const access = await refreshAccess(data.loadedAccess, page.params.cluster);
+		const access = await refreshAccess(
+			data.loadedAccess,
+			page.params.cluster,
+			page.data.loadedWorkspace
+		);
 		if (access !== data.access) await invalidate(USER_ACCESS, true);
 	}
 	afterNavigate(refreshUser);
