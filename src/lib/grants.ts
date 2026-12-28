@@ -42,9 +42,11 @@ export function suggestGrantName(groupName: string): string {
 	const name = groupName
 		.replace(/[/\\\p{Cc}\p{Cs}]/gu, '-')
 		.trim()
-		.replace(/^oidc:/, 'oidc-')
 		.replace(/^\.{1,2}$/, '-');
-	return [...name].slice(0, MAX_LENGTH).join('').trim();
+	const free = name.startsWith(CLUSTER_GROUP_PREFIX)
+		? `${CLUSTER_GROUP_PREFIX.slice(0, -1)}-${name.slice(CLUSTER_GROUP_PREFIX.length)}`
+		: name;
+	return [...free].slice(0, MAX_LENGTH).join('').trim();
 }
 
 export interface GroupRef {
