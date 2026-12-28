@@ -1883,7 +1883,8 @@
 	"grants_save": "Save",
 	"grants_saved": "Changed the groups of {name}",
 	"grants_created": "Created {name}",
-	"grants_partly_saved": "{name} was saved, but these groups were not changed: {groups}. Edit the grant to try again.",
+	"grants_partly_saved": "The grant {name} exists, but these groups were not changed. Edit the grant to try again.",
+	"grants_groups_failed": "{groups}: {reason}",
 	"grants_create_confirm_title": "This name may still give access",
 	"grants_create_confirm_description": "The clusters below still use this name or could not be checked. The groups of the new grant would take over the access it has there. Choose another name, or confirm to create it.",
 	"grants_create_anyway": "Create Anyway",
@@ -1905,6 +1906,7 @@
 	"grants_revoked": "Keycloak refused this. Your platform administrator access may have been taken away. Sign in again.",
 	"grants_not_platform_admin": "Only platform administrators can manage grants.",
 	"grants_signed_out": "You are signed out. Sign in again.",
-	"grants_not_found": "This grant or group no longer exists. Reload the page.",
+	"grants_not_found": "This grant no longer exists. Reload the page.",
+	"grants_group_not_found": "The group no longer exists in Keycloak.",
 	"grants_failed": "The request failed: {message}"
 }

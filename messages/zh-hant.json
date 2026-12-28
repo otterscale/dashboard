@@ -1883,7 +1883,8 @@
 	"grants_save": "儲存",
 	"grants_saved": "已變更 {name} 的群組",
 	"grants_created": "已新增 {name}",
-	"grants_partly_saved": "{name} 已儲存，但這些群組沒有變更成功：{groups}。請編輯這個授權再試一次。",
+	"grants_partly_saved": "授權 {name} 已經存在，但下列群組沒有變更。請編輯這個授權再試一次。",
+	"grants_groups_failed": "{groups}：{reason}",
 	"grants_create_confirm_title": "這個名稱可能還有權限",
 	"grants_create_confirm_description": "下列叢集還在使用這個名稱，或無法檢查。新授權的群組會取得這個名稱在那裡的權限。請換一個名稱，或確認後仍要新增。",
 	"grants_create_anyway": "仍要新增",
@@ -1905,6 +1906,7 @@
 	"grants_revoked": "Keycloak 拒絕了這個要求，你的平台管理員權限可能已被收回。請重新登入。",
 	"grants_not_platform_admin": "只有平台管理員可以管理群組授權。",
 	"grants_signed_out": "你已登出，請重新登入。",
-	"grants_not_found": "這個授權或群組已經不存在，請重新載入頁面。",
+	"grants_not_found": "這個授權已經不存在，請重新載入頁面。",
+	"grants_group_not_found": "這個群組已經不在 Keycloak 裡。",
 	"grants_failed": "要求失敗：{message}"
 }

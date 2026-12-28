@@ -13,12 +13,13 @@
 		type Grant,
 		grantNameProblem,
 		type GrantRefusal,
+		type GroupFailure,
 		type GroupRef,
 		suggestGrantName
 	} from '$lib/grants';
 	import { m } from '$lib/messages';
 
-	import { type Answer, ask, explain, explainName, grantPath } from './api';
+	import { type Answer, ask, explain, explainGroups, explainName, grantPath } from './api';
 	import ClusterUses from './cluster-uses.svelte';
 	import GroupPicker from './group-picker.svelte';
 
@@ -54,7 +55,7 @@
 	let failure = $state('');
 	let saving = $state(false);
 
-	function save(): Promise<Answer<{ failed: string[] }>> {
+	function save(): Promise<Answer<{ failed: GroupFailure[] }>> {
 		if (!grant) {
 			const body = { name, groups: groups.map(({ id }) => id), confirmed: uses ?? [] };
 			return ask('/rest/grants', { method: 'POST', body });
@@ -74,11 +75,11 @@
 		saving = false;
 		if (!answer.ok) return refused(answer.refusal);
 
-		const failed = answer.data.failed.map(
-			(id) => [...groups, ...before].find((group) => group.id === id)?.name ?? id
-		);
+		const { failed } = answer.data;
 		if (failed.length > 0) {
-			toast.warning(m.grants_partly_saved({ name, groups: failed.join(', ') }), {
+			toast.warning(m.grants_partly_saved({ name: grant?.name ?? name }), {
+				description: explainGroups(failed, [...groups, ...before]),
+				descriptionClass: 'whitespace-pre-line',
 				duration: Infinity,
 				closeButton: true
 			});

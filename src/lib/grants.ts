@@ -83,8 +83,15 @@ function useKey(use: ClusterUse): string {
 }
 
 export type GrantRefusal =
-	| { code: 'signed_out' | 'not_platform_admin' | 'revoked' | 'not_found' | 'duplicate' }
+	| { code: 'signed_out' | 'not_platform_admin' | 'revoked' }
+	| { code: 'not_found' | 'group_not_found' | 'duplicate' }
 	| { code: 'name'; problem: GrantNameProblem }
 	| { code: 'in_use'; uses: ClusterUse[] }
 	| { code: 'confirm'; uses: ClusterUse[] }
 	| { code: 'invalid' | 'failed'; message: string };
+
+/** A group whose grant was not changed. */
+export interface GroupFailure {
+	id: string;
+	refusal: GrantRefusal;
+}

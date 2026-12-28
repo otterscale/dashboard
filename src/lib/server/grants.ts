@@ -2,6 +2,7 @@ import * as env from '$app/env/private';
 import {
 	type Grant,
 	type GrantName,
+	type GroupFailure,
 	type GroupRef,
 	parseGrantName,
 	PLATFORM_ADMIN_GRANT
@@ -14,6 +15,7 @@ import {
 	type KeycloakAdmin,
 	KeycloakError
 } from './keycloak-admin';
+import { refusalOf } from './platform-admin';
 import type { Session } from './session';
 
 interface Client {
@@ -121,14 +123,14 @@ export async function createGrant(
 	session: Session,
 	name: GrantName,
 	groups: string[]
-): Promise<string[]> {
+): Promise<GroupFailure[]> {
 	const { keycloak, roles } = await grantRoles(session);
 	await keycloak.post(roles, { name });
 	try {
 		return await setGrantGroups(session, name, { add: groups, remove: [] });
 	} catch (e) {
 		console.error(`Created the grant ${name}, but could not give it to a group`, e);
-		return groups;
+		return groups.map((id) => ({ id, refusal: refusalOf(e) }));
 	}
 }
 
@@ -136,7 +138,7 @@ export async function setGrantGroups(
 	session: Session,
 	name: GrantName,
 	{ add, remove }: { add: string[]; remove: string[] }
-): Promise<string[]> {
+): Promise<GroupFailure[]> {
 	const { keycloak, client, roles } = await grantRoles(session);
 	const { id } = await keycloak.get<Role>([...roles, name]);
 
@@ -149,9 +151,10 @@ export async function setGrantGroups(
 			await change(['groups', group, 'role-mappings', 'clients', client], [{ id, name }]);
 			return [];
 		} catch (e) {
-			if (e instanceof KeycloakError && e.status === 403) throw e;
 			console.error(`Failed to change the grant ${name} of the group ${group}`, e);
-			return [group];
+			const refusal = refusalOf(e);
+			if (refusal.code !== 'not_found') return [{ id: group, refusal }];
+			return [{ id: group, refusal: { code: 'group_not_found' } as const }];
 		}
 	});
 	return failed.flat();

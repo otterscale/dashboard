@@ -273,16 +273,30 @@ describe('creating', () => {
 		expect((await send(POST, { body: { ...body, confirmed: uses } })).status).toBe(201);
 	});
 
-	it('leaves an unassigned grant when giving it fails, which can be tried again', async () => {
+	it('keeps the grant when one group cannot get it, and that can be tried again', async () => {
 		refusals[`POST /groups/${GROUP}/role-mappings/clients/uuid`] = 500;
 		const answer = await send(POST, { body: { name: 'dev', groups: [GROUP, OTHER_GROUP] } });
-		expect(answer).toEqual({ status: 201, body: { failed: [GROUP] } });
+		expect(answer).toMatchObject({
+			status: 201,
+			body: { failed: [{ id: GROUP, refusal: { code: 'failed' } }] }
+		});
+		expect(answer.body.failed[0].refusal.message).toContain('Keycloak answered 500');
 		expect(grants.get('dev')).toEqual(new Set([OTHER_GROUP]));
 
 		refusals = {};
 		const again = await send(PATCH, { name: 'dev', body: { add: [GROUP], remove: [] } });
 		expect(again).toEqual({ status: 200, body: { failed: [] } });
 		expect(grants.get('dev')).toEqual(new Set([OTHER_GROUP, GROUP]));
+	});
+
+	it('says why every group is missing when the access goes away after the grant was made', async () => {
+		refusals['GET /clients/uuid/roles/dev'] = () => (grants.has('dev') ? 403 : null);
+		const groups = [GROUP, OTHER_GROUP];
+		expect(await send(POST, { body: { name: 'dev', groups } })).toEqual({
+			status: 201,
+			body: { failed: groups.map((id) => ({ id, refusal: { code: 'revoked' } })) }
+		});
+		expect(grants.get('dev')).toEqual(new Set());
 	});
 
 	it.each([[{ name: 'dev' }], [{ name: 'dev', groups: ['../x'] }], [{ groups: [] }], ['not json']])(
@@ -301,6 +315,21 @@ describe('changing the groups', () => {
 			`POST /groups/${OTHER_GROUP}/role-mappings/clients/uuid`,
 			`DELETE /groups/${GROUP}/role-mappings/clients/uuid`
 		]);
+	});
+
+	it('says what became of every group', async () => {
+		refusals[`POST /groups/${OTHER_GROUP}/role-mappings/clients/uuid`] = 403;
+		refusals[`DELETE /groups/${GROUP}/role-mappings/clients/uuid`] = 404;
+		const body = { add: [OTHER_GROUP], remove: [GROUP] };
+		expect(await send(PATCH, { name: 'qa', body })).toEqual({
+			status: 200,
+			body: {
+				failed: [
+					{ id: OTHER_GROUP, refusal: { code: 'revoked' } },
+					{ id: GROUP, refusal: { code: 'group_not_found' } }
+				]
+			}
+		});
 	});
 
 	it('says when the grant is gone', async () => {
