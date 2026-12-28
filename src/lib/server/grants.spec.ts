@@ -10,7 +10,8 @@ const { env } = vi.hoisted(() => ({
 }));
 vi.mock('$app/env/private', () => env);
 
-import { listGrantNames } from './grants';
+import { listGrantNames, listGrants, searchGroups } from './grants';
+import type { Session } from './session';
 
 const ADMIN = '/admin/realms/otterscale';
 
@@ -61,5 +62,59 @@ describe('listGrantNames', () => {
 	it('fails when Keycloak does not show the client', async () => {
 		answers[`GET ${ADMIN}/clients?clientId=dashboard`] = () => Response.json([]);
 		await expect(listGrantNames()).rejects.toThrow('no client named "dashboard"');
+	});
+});
+
+describe('listGrants', () => {
+	it('reads all the groups of a grant, as the signed-in user', async () => {
+		const roleGroups = `${ADMIN}/clients/uuid/roles/dev/groups`;
+		const groups = (count: number, from = 0) =>
+			Response.json(
+				Array.from({ length: count }, (_, i) => ({ id: `${from + i}`, name: `g${from + i}` }))
+			);
+		answers[`GET ${ADMIN}/clients/uuid/roles`] = () => names('dev');
+		answers[`GET ${roleGroups}?first=0&max=100&briefRepresentation=false`] = () => groups(100);
+		answers[`GET ${roleGroups}?first=100&max=100&briefRepresentation=false`] = () => groups(3, 100);
+
+		const session = { tokenSet: { accessToken: 'user-token' } } as Session;
+		const { grants } = await listGrants(session);
+		expect(grants.map(({ name, groups }) => [name, groups.length])).toEqual([['dev', 103]]);
+		const reads = requests.filter(({ request }) => request.includes('/roles'));
+		expect(new Set(reads.map(({ token }) => token))).toEqual(new Set(['Bearer user-token']));
+	});
+});
+
+describe('searchGroups', () => {
+	const page = 'first=0&max=500&briefRepresentation=false';
+	const found = async (text: string) => (await searchGroups(text)).groups.map(({ name }) => name);
+
+	it('finds groups by what people call them, and reads the list again behind a stale one', async () => {
+		vi.useFakeTimers();
+		const directory = (id: string, name: string, dn: string) => ({
+			id,
+			name: `${id}==`,
+			attributes: { sAMAccountName: [name], distinguishedName: [dn] }
+		});
+		const top = [
+			directory('1', 'QA', 'CN=QA,OU=Taipei,DC=corp'),
+			directory('2', 'QA-hc', 'CN=QA,OU=Hsinchu,DC=corp'),
+			{ id: '3', name: 'teams', path: '/teams', subGroupCount: 1 },
+			{ id: '4', name: 'otterscale-group-check', path: '/otterscale-group-check', subGroupCount: 1 }
+		];
+		answers[`GET ${ADMIN}/groups?${page}`] = () => Response.json(top);
+		answers[`GET ${ADMIN}/groups/3/children?${page}`] = () =>
+			Response.json([{ id: '5', name: 'ops', path: '/teams/ops' }]);
+
+		expect(await found('')).toEqual(['ops', 'QA', 'QA-hc', 'teams']);
+		expect(await found('qa')).toEqual(['QA', 'QA-hc']);
+		expect(await found('hsinchu')).toEqual(['QA-hc']);
+		expect(await found('==')).toEqual([]);
+		expect(requests.filter(({ request }) => request.includes('/groups?'))).toHaveLength(1);
+
+		top.push({ id: '6', name: 'new', path: '/new', subGroupCount: 0 });
+		vi.advanceTimersByTime(61_000);
+		expect(await found('new')).toEqual([]);
+		vi.useRealTimers();
+		await vi.waitFor(async () => expect(await found('new')).toEqual(['new']));
 	});
 });

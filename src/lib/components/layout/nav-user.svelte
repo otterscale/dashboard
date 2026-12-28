@@ -4,6 +4,7 @@
 	import LogOutIcon from '@lucide/svelte/icons/log-out';
 	import MoonIcon from '@lucide/svelte/icons/moon';
 	import SunIcon from '@lucide/svelte/icons/sun';
+	import UsersIcon from '@lucide/svelte/icons/users';
 	import { mode, toggleMode } from 'mode-watcher';
 
 	import { goto } from '$app/navigation';
@@ -12,6 +13,7 @@
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
 	import * as Sidebar from '$lib/components/ui/sidebar/index.js';
 	import { useSidebar } from '$lib/components/ui/sidebar/index.js';
+	import { PLATFORM_ADMIN_GRANT } from '$lib/grants';
 	import { m } from '$lib/messages';
 	import { getLocale, type Locale, setLocale } from '$lib/paraglide/runtime';
 	import type { User } from '$lib/server/session';
@@ -110,6 +112,12 @@
 							</DropdownMenu.RadioGroup>
 						</DropdownMenu.SubContent>
 					</DropdownMenu.Sub>
+					{#if user.grants.includes(PLATFORM_ADMIN_GRANT)}
+						<DropdownMenu.Item onclick={() => goto(resolve('/(auth)/grants'))}>
+							<UsersIcon />
+							{m.grants_title()}
+						</DropdownMenu.Item>
+					{/if}
 				</DropdownMenu.Group>
 				<DropdownMenu.Separator />
 				<DropdownMenu.Item variant="destructive" onclick={handleSignOut}>

@@ -2,10 +2,14 @@ import * as env from '$app/env/private';
 
 import type { Session } from './session';
 
+type Caller = 'service-account' | 'signed-in-user';
+
 /** Keycloak answered, and refused. */
 export class KeycloakError extends Error {
 	constructor(
 		readonly status: number,
+		/** Whose request it was. */
+		readonly caller: Caller,
 		message: string
 	) {
 		super(message);
@@ -27,15 +31,15 @@ export interface KeycloakAdmin {
 
 /** Calls Keycloak as the dashboard itself, which can look up but not change anything. */
 export async function asServiceAccount(): Promise<KeycloakAdmin> {
-	return keycloakAdmin(await serviceAccountToken());
+	return keycloakAdmin('service-account', await serviceAccountToken());
 }
 
 /** Calls Keycloak as the signed-in user, who can do what Keycloak lets them. */
 export function asSignedInUser(session: Session): KeycloakAdmin {
-	return keycloakAdmin(session.tokenSet.accessToken);
+	return keycloakAdmin('signed-in-user', session.tokenSet.accessToken);
 }
 
-function keycloakAdmin(accessToken: string): KeycloakAdmin {
+function keycloakAdmin(caller: Caller, accessToken: string): KeycloakAdmin {
 	async function send(method: string, path: string[], query: Query, body?: unknown) {
 		const response = await fetch(adminUrl(path, query), {
 			method,
@@ -56,6 +60,7 @@ function keycloakAdmin(accessToken: string): KeycloakAdmin {
 			}
 			throw new KeycloakError(
 				response.status,
+				caller,
 				`Keycloak answered ${response.status} ${response.statusText}`.trim()
 			);
 		}

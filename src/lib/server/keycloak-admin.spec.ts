@@ -65,6 +65,6 @@ describe('the Keycloak Admin API', () => {
 		fetchMock.mockResolvedValue(new Response('no', { status: 403, statusText: 'Forbidden' }));
 		const refusal = asSignedInUser(session).get(['groups']);
 		await expect(refusal).rejects.toBeInstanceOf(KeycloakError);
-		await expect(refusal).rejects.toMatchObject({ status: 403 });
+		await expect(refusal).rejects.toMatchObject({ status: 403, caller: 'signed-in-user' });
 	});
 });

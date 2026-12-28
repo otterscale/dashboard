@@ -1,0 +1,338 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('$app/env/private', () => ({
+	KEYCLOAK_REALM_URL: 'https://sso.example.com/realms/otterscale',
+	KEYCLOAK_CLIENT_ID: 'dashboard',
+	KEYCLOAK_CLIENT_SECRET: 'secret',
+	HARBOR_ADMIN_GRANT: 'registry_admin'
+}));
+
+import type { ClusterUse } from '$lib/grants';
+import type { Session } from '$lib/server/session';
+
+import { GET as listGroups } from '../groups/+server';
+import { DELETE, GET as getUses, PATCH } from './[name]/+server';
+import { GET, POST } from './+server';
+
+const GROUP = '0b80f151-8dd4-4440-8b3f-f28786e3da4b';
+const OTHER_GROUP = 'd5ff522d-00d3-47fe-b9b8-2201a8eeccbb';
+
+/** Keycloak: the grants by name, and the status it answers a request with instead. */
+let grants: Map<string, Set<string>>;
+let refusals: Record<string, number>;
+let writes: string[];
+let keycloakCalls: number;
+
+/** The API: what each connected cluster has, or the code of its refusal. */
+let clusters: Record<string, { workspaces?: object[]; clusterrolebindings?: object[] } | string>;
+let linksFail: boolean;
+
+async function keycloak(input: string, init: RequestInit = {}): Promise<Response> {
+	keycloakCalls += 1;
+	const url = new URL(input);
+	const method = init.method ?? 'GET';
+	if (url.pathname.endsWith('/token')) return Response.json({ access_token: 'own-token' });
+
+	const path = url.pathname.replace('/admin/realms/otterscale', '');
+	const own = new Headers(init.headers).get('Authorization') === 'Bearer own-token';
+	if (path === '/clients') {
+		// A platform admin may not list clients.
+		return own
+			? Response.json([{ id: 'uuid', clientId: 'dashboard' }])
+			: new Response(null, { status: 403 });
+	}
+	if (own) return new Response(null, { status: 403 });
+
+	const refusal = refusals[`${method} ${path}`] ?? refusals['*'];
+	if (refusal) return new Response(null, { status: refusal });
+	if (method !== 'GET') writes.push(`${method} ${path}`);
+
+	const body = typeof init.body === 'string' ? JSON.parse(init.body) : undefined;
+	const role = (name: string) => ({ id: `id-${name}`, name });
+	const [, name, groupsOf] =
+		path.match(/^\/clients\/uuid\/roles\/([^/]+)(\/groups)?$/)?.map(decodeURIComponent) ?? [];
+	const mapping = path.match(/^\/groups\/([^/]+)\/role-mappings\/clients\/uuid$/)?.[1];
+
+	if (path === '/clients/uuid/roles' && method === 'GET') {
+		return Response.json([...grants.keys()].map(role));
+	}
+	if (path === '/clients/uuid/roles') {
+		grants.set(body.name, new Set());
+		return new Response(null, { status: 201 });
+	}
+	if (mapping) {
+		const groups = grants.get(body[0].name)!;
+		if (method === 'POST') groups.add(mapping);
+		else groups.delete(mapping);
+		return new Response(null, { status: 204 });
+	}
+	if (name && grants.has(name)) {
+		if (groupsOf !== 'undefined') {
+			return Response.json([...grants.get(name)!].map((id) => ({ id, name: id, path: `/${id}` })));
+		}
+		if (method === 'DELETE') grants.delete(name);
+		return method === 'DELETE' ? new Response(null, { status: 204 }) : Response.json(role(name));
+	}
+	return new Response(null, { status: 404 });
+}
+
+const api = vi.fn(async (path: string, init: RequestInit) => {
+	if (path.endsWith('/ListLinks')) {
+		return linksFail
+			? Response.json({ code: 'unavailable', message: 'no server' }, { status: 503 })
+			: Response.json({ links: Object.keys(clusters).map((cluster) => ({ cluster })) });
+	}
+	const { cluster, resource } = JSON.parse(init.body as string);
+	const content = clusters[cluster];
+	if (typeof content === 'string') {
+		return Response.json({ code: content, message: `${cluster}: ${content}` }, { status: 403 });
+	}
+	const items = (content as Record<string, object[]>)[resource] ?? [];
+	return Response.json({ items: items.map((object) => ({ object })) });
+});
+
+function sessionWith(roles: string[]): Session {
+	const claims = { sub: 'someone', resource_access: { dashboard: { roles } } };
+	const accessToken = `e30.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.sig`;
+	return { user: { sub: 'someone' }, tokenSet: { accessToken } } as unknown as Session;
+}
+const platformAdmin = sessionWith(['admin']);
+
+async function send(
+	handler: unknown,
+	{
+		name = '',
+		body,
+		session = platformAdmin as Session | null
+	}: {
+		name?: string;
+		body?: unknown;
+		session?: Session | null;
+	} = {}
+) {
+	const response = await (handler as (event: object) => Promise<Response>)({
+		locals: { session },
+		params: { name },
+		url: new URL('https://dash.example.com/rest/groups'),
+		request: new Request('https://dash.example.com', {
+			method: 'POST',
+			body: typeof body === 'string' ? body : JSON.stringify(body ?? {})
+		}),
+		fetch: api
+	});
+	return { status: response.status, body: response.status === 204 ? null : await response.json() };
+}
+
+const workspaceWith = (name: string, grant: string) => ({
+	metadata: { name },
+	spec: { members: [], groups: [{ subject: grant, role: 'edit' }] }
+});
+
+beforeEach(() => {
+	grants = new Map([
+		['admin', new Set()],
+		['registry_admin', new Set()],
+		['qa', new Set([GROUP])]
+	]);
+	refusals = {};
+	writes = [];
+	keycloakCalls = 0;
+	clusters = { one: {}, two: {} };
+	linksFail = false;
+	vi.stubGlobal('fetch', keycloak);
+	vi.spyOn(console, 'error').mockImplementation(() => {});
+});
+afterEach(() => {
+	api.mockClear();
+	vi.unstubAllGlobals();
+	vi.restoreAllMocks();
+});
+
+describe('who may ask', () => {
+	const routes = { GET, POST, getUses, PATCH, DELETE, listGroups };
+
+	it.each(Object.entries(routes))('%s refuses anyone but a platform admin', async (_, handler) => {
+		const request = { name: 'qa', body: { name: 'new', groups: [], confirmed: [] } };
+		const member = sessionWith(['qa', 'registry_admin']);
+		expect(await send(handler, { ...request, session: member })).toEqual({
+			status: 403,
+			body: { code: 'not_platform_admin' }
+		});
+		expect(await send(handler, { ...request, session: null })).toEqual({
+			status: 401,
+			body: { code: 'signed_out' }
+		});
+		expect(keycloakCalls).toBe(0);
+		expect(api).not.toHaveBeenCalled();
+	});
+
+	it('tells a platform admin whose role was taken away, instead of an empty list', async () => {
+		refusals['*'] = 403;
+		expect(await send(GET)).toEqual({ status: 403, body: { code: 'revoked' } });
+		expect(await send(POST, { body: { name: 'new', groups: [] } })).toEqual({
+			status: 403,
+			body: { code: 'revoked' }
+		});
+	});
+});
+
+describe('names', () => {
+	it.each([
+		['admin', 'reserved'],
+		['registry_admin', 'reserved'],
+		['..', 'dots'],
+		['.', 'dots'],
+		['a/b', 'characters'],
+		['a\\b', 'characters'],
+		['a\nb', 'characters'],
+		['oidc:qa', 'prefix'],
+		[' qa', 'blank_ends'],
+		['', 'empty'],
+		['a'.repeat(256), 'too_long']
+	])('%j is refused by every route that takes one', async (name, problem) => {
+		const refusal = { status: 400, body: { code: 'name', problem } };
+		expect(await send(POST, { body: { name, groups: [GROUP], confirmed: [] } })).toEqual(refusal);
+		expect(await send(PATCH, { name, body: { add: [GROUP], remove: [] } })).toEqual(refusal);
+		expect(await send(DELETE, { name, body: { confirmed: [] } })).toEqual(refusal);
+		expect(await send(getUses, { name })).toEqual(refusal);
+		expect(writes).toEqual([]);
+	});
+
+	it('are not taken twice', async () => {
+		expect(await send(POST, { body: { name: 'qa', groups: [] } })).toEqual({
+			status: 409,
+			body: { code: 'duplicate' }
+		});
+		expect(writes).toEqual([]);
+	});
+});
+
+describe('the list', () => {
+	it('has every grant but the admin ones, with its groups', async () => {
+		grants.set('a/b', new Set());
+		expect((await send(GET)).body).toEqual({
+			grants: [{ name: 'qa', groups: [{ id: GROUP, name: GROUP }] }],
+			unusable: ['a/b'],
+			reserved: ['admin', 'registry_admin']
+		});
+	});
+});
+
+describe('creating', () => {
+	it('makes the grant and gives it to the groups', async () => {
+		const answer = await send(POST, { body: { name: 'dev', groups: [GROUP, OTHER_GROUP] } });
+		expect(answer).toEqual({ status: 201, body: { failed: [] } });
+		expect(grants.get('dev')).toEqual(new Set([GROUP, OTHER_GROUP]));
+	});
+
+	it('shows where the name is still used, and waits until exactly that is confirmed', async () => {
+		clusters = { one: { workspaces: [workspaceWith('old', 'dev')] }, two: 'permission_denied' };
+		const body = { name: 'dev', groups: [GROUP] };
+		const uses: ClusterUse[] = [
+			{ cluster: 'one', state: 'used', by: [{ kind: 'workspace', name: 'old' }] },
+			{ cluster: 'two', state: 'unknown', reason: 'forbidden' }
+		];
+		const ask = { status: 409, body: { code: 'confirm', uses } };
+		expect(await send(POST, { body })).toEqual(ask);
+		expect(await send(POST, { body: { ...body, confirmed: [uses[0]] } })).toEqual(ask);
+		expect(writes).toEqual([]);
+
+		clusters.one = { workspaces: [workspaceWith('old', 'dev'), workspaceWith('newer', 'dev')] };
+		expect((await send(POST, { body: { ...body, confirmed: uses } })).status).toBe(409);
+		expect(writes).toEqual([]);
+
+		clusters.one = { workspaces: [workspaceWith('old', 'dev')] };
+		expect((await send(POST, { body: { ...body, confirmed: uses } })).status).toBe(201);
+	});
+
+	it('leaves an unassigned grant when giving it fails, which can be tried again', async () => {
+		refusals[`POST /groups/${GROUP}/role-mappings/clients/uuid`] = 500;
+		const answer = await send(POST, { body: { name: 'dev', groups: [GROUP, OTHER_GROUP] } });
+		expect(answer).toEqual({ status: 201, body: { failed: [GROUP] } });
+		expect(grants.get('dev')).toEqual(new Set([OTHER_GROUP]));
+
+		refusals = {};
+		const again = await send(PATCH, { name: 'dev', body: { add: [GROUP], remove: [] } });
+		expect(again).toEqual({ status: 200, body: { failed: [] } });
+		expect(grants.get('dev')).toEqual(new Set([OTHER_GROUP, GROUP]));
+	});
+
+	it.each([[{ name: 'dev' }], [{ name: 'dev', groups: ['../x'] }], [{ groups: [] }], ['not json']])(
+		'refuses the request %j',
+		async (body) => {
+			expect((await send(POST, { body })).body.code).toBe('invalid');
+			expect(writes).toEqual([]);
+		}
+	);
+});
+
+describe('changing the groups', () => {
+	it('sends the difference only', async () => {
+		await send(PATCH, { name: 'qa', body: { add: [OTHER_GROUP], remove: [GROUP] } });
+		expect(writes).toEqual([
+			`POST /groups/${OTHER_GROUP}/role-mappings/clients/uuid`,
+			`DELETE /groups/${GROUP}/role-mappings/clients/uuid`
+		]);
+	});
+
+	it('says when the grant is gone', async () => {
+		expect(await send(PATCH, { name: 'gone', body: { add: [GROUP], remove: [] } })).toEqual({
+			status: 404,
+			body: { code: 'not_found' }
+		});
+	});
+});
+
+describe('deleting', () => {
+	const unused = (...names: string[]): ClusterUse[] =>
+		names.map((cluster) => ({ cluster, state: 'unused' }));
+
+	it('is refused while the grant is used, whatever was confirmed', async () => {
+		clusters.two = { workspaces: [workspaceWith('ml', 'qa')] };
+		const answer = await send(DELETE, { name: 'qa', body: { confirmed: unused('one', 'two') } });
+		expect(answer).toEqual({
+			status: 409,
+			body: {
+				code: 'in_use',
+				uses: [
+					{ cluster: 'one', state: 'unused' },
+					{ cluster: 'two', state: 'used', by: [{ kind: 'workspace', name: 'ml' }] }
+				]
+			}
+		});
+		expect(writes).toEqual([]);
+	});
+
+	it('happens once the clusters shown are the clusters there are', async () => {
+		clusters.two = 'unavailable';
+		const uses = (await send(getUses, { name: 'qa' })).body.uses;
+		expect(uses).toEqual([
+			{ cluster: 'one', state: 'unused' },
+			{ cluster: 'two', state: 'unknown', reason: 'two: unavailable' }
+		]);
+
+		const ask = { status: 409, body: { code: 'confirm', uses } };
+		expect(await send(DELETE, { name: 'qa' })).toEqual(ask);
+		expect(await send(DELETE, { name: 'qa', body: { confirmed: unused('one') } })).toEqual(ask);
+		// It was shown as unused, but nobody can tell now.
+		const before = { confirmed: unused('one', 'two') };
+		expect(await send(DELETE, { name: 'qa', body: before })).toEqual(ask);
+		expect(writes).toEqual([]);
+
+		expect((await send(DELETE, { name: 'qa', body: { confirmed: uses } })).status).toBe(204);
+		expect(grants.has('qa')).toBe(false);
+	});
+
+	it('asks for a confirmation with no cluster connected, too', async () => {
+		clusters = {};
+		expect((await send(DELETE, { name: 'qa' })).body).toEqual({ code: 'confirm', uses: [] });
+		expect((await send(DELETE, { name: 'qa', body: { confirmed: [] } })).status).toBe(204);
+	});
+
+	it('stops when the clusters cannot be listed', async () => {
+		linksFail = true;
+		const answer = await send(DELETE, { name: 'qa', body: { confirmed: [] } });
+		expect(answer).toEqual({ status: 502, body: { code: 'failed', message: 'no server' } });
+		expect(writes).toEqual([]);
+	});
+});
