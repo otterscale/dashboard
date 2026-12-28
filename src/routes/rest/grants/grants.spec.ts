@@ -20,6 +20,7 @@ const GROUP = '0b80f151-8dd4-4440-8b3f-f28786e3da4b';
 const OTHER_GROUP = 'd5ff522d-00d3-47fe-b9b8-2201a8eeccbb';
 
 let grants: Map<string, Set<string>>;
+let madeAgain: Set<string>;
 let refusals: Record<string, number | (() => number | null)>;
 let writes: string[];
 let keycloakCalls: number;
@@ -54,7 +55,7 @@ async function keycloak(input: string, init: RequestInit = {}): Promise<Response
 		return new Response(null, { status: 415 });
 	}
 	if (method !== 'GET') writes.push(`${method} ${path}`);
-	const role = (name: string) => ({ id: `id-${name}`, name });
+	const role = (name: string) => ({ id: `${madeAgain.has(name) ? 'new-id' : 'id'}-${name}`, name });
 	const [, name, groupsOf] =
 		path.match(/^\/clients\/uuid\/roles\/([^/]+)(\/groups)?$/)?.map(decodeURIComponent) ?? [];
 	const mapping = path.match(/^\/groups\/([^/]+)\/role-mappings\/clients\/uuid$/)?.[1];
@@ -67,8 +68,8 @@ async function keycloak(input: string, init: RequestInit = {}): Promise<Response
 		return new Response(null, { status: 201 });
 	}
 	if (mapping) {
-		const groups = grants.get(body[0].name)!;
-		if (body[0].id !== role(body[0].name).id) return new Response(null, { status: 404 });
+		const groups = grants.get(body[0].name);
+		if (!groups || body[0].id !== role(body[0].name).id) return new Response(null, { status: 404 });
 		if (method === 'POST') groups.add(mapping);
 		else groups.delete(mapping);
 		return new Response(null, { status: 204 });
@@ -145,6 +146,7 @@ beforeEach(() => {
 		['registry_admin', new Set()],
 		['qa', new Set([GROUP])]
 	]);
+	madeAgain = new Set();
 	refusals = {};
 	writes = [];
 	keycloakCalls = 0;
@@ -296,7 +298,7 @@ describe('creating', () => {
 			status: 201,
 			body: { failed: [{ id: GROUP, refusal: { code: 'failed' } }] }
 		});
-		expect(answer.body.failed[0].refusal.message).toContain('Keycloak answered 500');
+		expect(answer.body.failed[0].refusal.message).toMatch(/^Keycloak answered 500 to [^/]*$/);
 		expect(grants.get('dev')).toEqual(new Set([OTHER_GROUP]));
 
 		refusals = {};
@@ -348,11 +350,29 @@ describe('changing the groups', () => {
 		});
 	});
 
+	const gone = { status: 404, body: { code: 'not_found' } };
+
 	it('says when the grant is gone', async () => {
-		expect(await send(PATCH, { name: 'gone', body: { add: [GROUP], remove: [] } })).toEqual({
-			status: 404,
-			body: { code: 'not_found' }
-		});
+		const body = { add: [GROUP], remove: [] };
+		expect(await send(PATCH, { name: 'gone', body })).toEqual(gone);
+	});
+
+	it.each([
+		['deleted', (name: string) => void grants.delete(name)],
+		['made again', (name: string) => void madeAgain.add(name)]
+	])('does not blame the groups when the grant is %s meanwhile', async (_, change) => {
+		for (const [group, name] of [
+			[OTHER_GROUP, 'qa'],
+			[GROUP, 'dev']
+		]) {
+			refusals[`POST /groups/${group}/role-mappings/clients/uuid`] = () => {
+				change(name);
+				return null;
+			};
+		}
+		const body = { add: [OTHER_GROUP], remove: [GROUP] };
+		expect(await send(PATCH, { name: 'qa', body })).toEqual(gone);
+		expect(await send(POST, { body: { name: 'dev', groups: [GROUP] } })).toEqual(gone);
 	});
 });
 

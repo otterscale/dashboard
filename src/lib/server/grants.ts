@@ -129,6 +129,7 @@ export async function createGrant(
 	try {
 		return await setGrantGroups(session, name, { add: groups, remove: [] });
 	} catch (e) {
+		if (refusalOf(e).code === 'not_found') throw e;
 		console.error(`Created the grant ${name}, but could not give it to a group`, e);
 		return groups.map((id) => ({ id, refusal: refusalOf(e) }));
 	}
@@ -152,12 +153,19 @@ export async function setGrantGroups(
 			return [];
 		} catch (e) {
 			console.error(`Failed to change the grant ${name} of the group ${group}`, e);
-			const refusal = refusalOf(e);
-			if (refusal.code !== 'not_found') return [{ id: group, refusal }];
-			return [{ id: group, refusal: { code: 'group_not_found' } as const }];
+			return [{ id: group, refusal: refusalOf(e) }];
 		}
 	});
-	return failed.flat();
+	const failures: GroupFailure[] = failed.flat();
+	const isMissing = ({ refusal }: GroupFailure) => refusal.code === 'not_found';
+	if (!failures.some(isMissing)) return failures;
+
+	// Keycloak answers 404 for the role, too, when it is gone or was made again.
+	const role = await keycloak.get<Role>([...roles, name]);
+	if (role.id !== id) throw new KeycloakError(404, 'signed-in-user', `${name} was made again`);
+	return failures.map((failure) =>
+		isMissing(failure) ? { ...failure, refusal: { code: 'group_not_found' } } : failure
+	);
 }
 
 export async function deleteGrant(session: Session, name: GrantName): Promise<void> {
