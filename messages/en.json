@@ -1831,5 +1831,21 @@
 	"tooltip_describe_view": "Describe view",
 	"tooltip_json_view": "JSON view",
 	"tooltip_yaml_view": "YAML view",
-	"tooltip_download_as": "Download as {format}"
+	"tooltip_download_as": "Download as {format}",
+	"grants_load_failed": "Couldn't load the grants. Try again later.",
+	"grants_none_found": "No grants found.",
+	"workspace_groups_title": "Groups",
+	"workspace_groups_description": "Give a role to everyone who holds a grant. Platform admins create grants and give them to groups. Someone with several roles gets the highest one.",
+	"workspace_group": "Group",
+	"workspace_add_group": "Add Group",
+	"workspace_group_grant": "Grant",
+	"workspace_group_role": "Role",
+	"workspace_select_grant": "Search grants...",
+	"cluster_role_binding_group": "Group",
+	"cluster_role_binding_group_description": "Pick a grant, or type the name of any other group. In a cluster, the name of a grant starts with oidc:",
+	"cluster_role_binding_group_placeholder": "Search grants or type a group name",
+	"import_cluster_administrator_groups": "Administrator Groups",
+	"import_cluster_administrator_groups_description": "Everyone who holds a selected grant becomes a cluster administrator, too.",
+	"import_cluster_add_administrator_group": "Add Group",
+	"import_cluster_administrators_again": "Generating the command again for a cluster that is already connected replaces its administrators. Select every user and group that should keep access."
 }

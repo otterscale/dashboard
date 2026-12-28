@@ -1,4 +1,5 @@
 import type { TenantOtterscaleIoV1Alpha1Workspace } from '@otterscale/types';
+import lodash from 'lodash';
 
 import type { User } from '$lib/server/session';
 
@@ -41,4 +42,12 @@ export function workspaceRole(workspace: Workspace, user: Who): string | null {
  */
 export function workspacesOf(workspaces: Workspace[], user: Who): Workspace[] {
 	return workspaces.filter((workspace) => workspaceRole(workspace, user) !== null);
+}
+
+/**
+ * Whether a cluster's tenant-operator knows groups, by the schema of its
+ * Workspace. An older one would drop them without a word.
+ */
+export function supportsGroups(workspaceSchema: object): boolean {
+	return lodash.has(workspaceSchema, 'properties.spec.properties.groups.items.properties.subject');
 }

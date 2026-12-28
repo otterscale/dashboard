@@ -36,6 +36,9 @@
 	import { Progress } from '$lib/components/ui/progress/index.js';
 	import * as Tabs from '$lib/components/ui/tabs/index.js';
 	import { bump } from '$lib/stores/pulse.svelte';
+	import { supportsGroups, type WorkspaceGroup } from '$lib/workspace-access';
+
+	import WorkspaceGroups from './workspace-groups.svelte';
 
 	let {
 		cluster,
@@ -71,9 +74,15 @@
 	const transport: Transport = getContext('transport');
 	const resourceClient = createClient(ResourceService, transport);
 
-	const formCount = 4;
-	const steps = Array.from({ length: formCount + 1 }, (_, index) => String(index + 1));
-	const [firstStep] = steps;
+	const steps = $derived([
+		'metadata',
+		'members',
+		...(supportsGroups(jsonSchema) ? ['groups'] : []),
+		'network-isolation',
+		'resource-quota',
+		'review'
+	]);
+	const firstStep = 'metadata';
 
 	let values = $state(getInitialValues());
 	let resourceLimitation = $state(getInitialResourceLimitation());
@@ -99,6 +108,7 @@
 						serviceAccount: false
 					}
 				],
+				groups: undefined as WorkspaceGroup[] | undefined,
 				networkIsolation: {
 					enabled: false
 				}
@@ -160,7 +170,7 @@
 			</Item.Content>
 		</Item.Root>
 		<Tabs.Root value={currentStep}>
-			<Tabs.Content value={steps[0]}>
+			<Tabs.Content value="metadata">
 				<Form
 					schema={{
 						...lodash.omit(lodash.get(jsonSchema, 'properties.metadata') as Schema, 'properties'),
@@ -196,7 +206,7 @@
 				</Form>
 			</Tabs.Content>
 
-			<Tabs.Content value={steps[1]}>
+			<Tabs.Content value="members">
 				<Form
 					bind:reference={membersFormReference}
 					schema={{
@@ -374,7 +384,21 @@
 				</Form>
 			</Tabs.Content>
 
-			<Tabs.Content value={steps[2]}>
+			{#if supportsGroups(jsonSchema)}
+				<Tabs.Content value="groups">
+					<WorkspaceGroups
+						schema={jsonSchema}
+						groups={[]}
+						onprevious={handlePrevious}
+						onsubmit={(groups) => {
+							values.spec.groups = groups.length > 0 ? groups : undefined;
+							handleNext();
+						}}
+					/>
+				</Tabs.Content>
+			{/if}
+
+			<Tabs.Content value="network-isolation">
 				<Form
 					schema={{
 						...lodash.omit(
@@ -442,7 +466,7 @@
 				</Form>
 			</Tabs.Content>
 
-			<Tabs.Content value={steps[3]}>
+			<Tabs.Content value="resource-quota">
 				{@const editable = role === 'Cluster Admin'}
 				<Form
 					schema={{
@@ -607,7 +631,7 @@
 				</Form>
 			</Tabs.Content>
 
-			<Tabs.Content value={steps[formCount]} class="min-h-[77vh]">
+			<Tabs.Content value="review" class="min-h-[77vh]">
 				<div class="flex h-full flex-col gap-3">
 					<Monaco
 						options={{

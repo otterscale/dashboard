@@ -1831,5 +1831,21 @@
 	"tooltip_describe_view": "Describe 檢視",
 	"tooltip_json_view": "JSON 檢視",
 	"tooltip_yaml_view": "YAML 檢視",
-	"tooltip_download_as": "下載為 {format}"
+	"tooltip_download_as": "下載為 {format}",
+	"grants_load_failed": "無法載入授權清單，請稍後再試。",
+	"grants_none_found": "找不到授權。",
+	"workspace_groups_title": "群組",
+	"workspace_groups_description": "把角色給擁有某個授權的所有人。授權由平台管理員建立並指派給群組。同一個人有多個角色時，以最高的為準。",
+	"workspace_group": "群組",
+	"workspace_add_group": "新增群組",
+	"workspace_group_grant": "授權",
+	"workspace_group_role": "角色",
+	"workspace_select_grant": "搜尋授權...",
+	"cluster_role_binding_group": "群組",
+	"cluster_role_binding_group_description": "選擇一個授權，或輸入其他群組的名稱。授權在叢集裡的名稱以 oidc: 開頭。",
+	"cluster_role_binding_group_placeholder": "搜尋授權或輸入群組名稱",
+	"import_cluster_administrator_groups": "管理員群組",
+	"import_cluster_administrator_groups_description": "擁有所選授權的所有人也會成為叢集管理員。",
+	"import_cluster_add_administrator_group": "新增群組",
+	"import_cluster_administrators_again": "為已接上的叢集重新產生指令，會取代原本的管理員。請選取所有要保留權限的使用者與群組。"
 }

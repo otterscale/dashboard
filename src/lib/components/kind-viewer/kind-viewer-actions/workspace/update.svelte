@@ -27,7 +27,9 @@
 	import * as Item from '$lib/components/ui/item';
 	import { Progress } from '$lib/components/ui/progress/index.js';
 	import * as Tabs from '$lib/components/ui/tabs/index.js';
+	import { supportsGroups, type Workspace, type WorkspaceGroup } from '$lib/workspace-access';
 
+	import WorkspaceGroups from '../utils/workspace-groups.svelte';
 	import type { Member } from './create.svelte';
 
 	let {
@@ -61,9 +63,14 @@
 	const transport: Transport = getContext('transport');
 	const resourceClient = createClient(ResourceService, transport);
 
-	const formCount = 3;
-	const steps = Array.from({ length: formCount + 1 }, (_, index) => String(index + 1));
-	const [firstStep] = steps;
+	const steps = $derived([
+		'members',
+		...(supportsGroups(jsonSchema) ? ['groups'] : []),
+		'network-isolation',
+		'resource-quota',
+		'review'
+	]);
+	const firstStep = 'members';
 
 	let values = $state(getInitialValues());
 	let resourceLimitation = $state(getInitialResourceLimitation());
@@ -112,6 +119,14 @@
 				'limits.nvidia.com/gpumem': '1'
 			}) as SchemaValue
 		};
+	}
+
+	function setGroups(groups: WorkspaceGroup[]) {
+		if (groups.length > 0) {
+			lodash.set(values, ['spec', 'groups'], groups);
+		} else {
+			lodash.unset(values, ['spec', 'groups']);
+		}
 	}
 
 	function initiate() {
@@ -171,7 +186,7 @@
 			</Item.Content>
 		</Item.Root>
 		<Tabs.Root value={currentStep}>
-			<Tabs.Content value={steps[0]}>
+			<Tabs.Content value="members">
 				<Form
 					bind:reference={membersFormReference}
 					schema={{
@@ -292,7 +307,21 @@
 				</Form>
 			</Tabs.Content>
 
-			<Tabs.Content value={steps[1]}>
+			{#if supportsGroups(jsonSchema)}
+				<Tabs.Content value="groups">
+					<WorkspaceGroups
+						schema={jsonSchema}
+						groups={(object as Workspace | undefined)?.spec?.groups ?? []}
+						onprevious={handlePrevious}
+						onsubmit={(groups) => {
+							setGroups(groups);
+							handleNext();
+						}}
+					/>
+				</Tabs.Content>
+			{/if}
+
+			<Tabs.Content value="network-isolation">
 				<Form
 					schema={{
 						...lodash.omit(
@@ -358,7 +387,7 @@
 				</Form>
 			</Tabs.Content>
 
-			<Tabs.Content value={steps[2]}>
+			<Tabs.Content value="resource-quota">
 				{@const editable = role === 'Cluster Admin'}
 				<Form
 					schema={{
@@ -516,7 +545,7 @@
 				</Form>
 			</Tabs.Content>
 
-			<Tabs.Content value={steps[formCount]} class="min-h-[77vh]">
+			<Tabs.Content value="review" class="min-h-[77vh]">
 				<div class="flex h-full flex-col gap-3">
 					<Monaco
 						options={{

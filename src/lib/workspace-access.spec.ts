@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+	supportsGroups,
 	type Workspace,
 	type WorkspaceGroup,
 	workspaceRole,
@@ -74,5 +75,15 @@ describe('workspacesOf', () => {
 			workspace('own', [{ subject: 'amy', role: 'admin' }])
 		];
 		expect(workspacesOf(all, amy).map((w) => w.metadata?.name)).toEqual(['group', 'own']);
+	});
+});
+
+describe('supportsGroups', () => {
+	const schema = (spec: object) => ({ properties: { spec: { properties: spec } } });
+
+	it('tells a tenant-operator with groups from one without', () => {
+		const groups = { items: { properties: { subject: {}, role: {} } } };
+		expect(supportsGroups(schema({ members: {}, groups }))).toBe(true);
+		expect(supportsGroups(schema({ members: {} }))).toBe(false);
 	});
 });
