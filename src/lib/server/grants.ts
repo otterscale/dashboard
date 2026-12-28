@@ -183,6 +183,7 @@ async function dashboardClient(keycloak: KeycloakAdmin): Promise<string> {
 const CHECK_GROUP = 'otterscale-group-check';
 const GROUPS_PAGE = 500;
 const GROUPS_FRESH_MS = 60_000;
+const GROUPS_USABLE_MS = 600_000;
 const GROUPS_SHOWN = 50;
 
 let knownGroups: { groups: GroupRef[]; at: number } | null = null;
@@ -207,12 +208,13 @@ export async function searchGroups(text: string): Promise<GroupSearch> {
 }
 
 async function allGroups(): Promise<GroupRef[]> {
-	if (knownGroups && Date.now() - knownGroups.at < GROUPS_FRESH_MS) return knownGroups.groups;
+	const age = knownGroups ? Date.now() - knownGroups.at : Infinity;
+	if (knownGroups && age < GROUPS_FRESH_MS) return knownGroups.groups;
 
 	loadingGroups ??= loadGroups().finally(() => {
 		loadingGroups = null;
 	});
-	if (!knownGroups) return loadingGroups;
+	if (!knownGroups || age >= GROUPS_USABLE_MS) return loadingGroups;
 	loadingGroups.catch((e) => console.error('Failed to read the groups again', e));
 	return knownGroups.groups;
 }

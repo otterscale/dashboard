@@ -11,7 +11,7 @@ const { env } = vi.hoisted(() => ({
 }));
 vi.mock('$app/env/private', () => env);
 
-import { listGrantNames, listGrants, searchGroups } from './grants';
+import { listGrantNames, listGrants } from './grants';
 import type { Session } from './session';
 
 const ADMIN = '/admin/realms/otterscale';
@@ -113,7 +113,14 @@ describe('listGrants', () => {
 
 describe('searchGroups', () => {
 	const page = 'first=0&max=500&briefRepresentation=false';
+	let searchGroups: typeof import('./grants').searchGroups;
 	const found = async (text: string) => (await searchGroups(text)).groups.map(({ name }) => name);
+
+	beforeEach(async () => {
+		vi.resetModules();
+		({ searchGroups } = await import('./grants'));
+	});
+	afterEach(() => void vi.useRealTimers());
 
 	it('finds groups by what people call them, and reads the list again behind a stale one', async () => {
 		vi.useFakeTimers();
@@ -143,5 +150,42 @@ describe('searchGroups', () => {
 		expect(await found('new')).toEqual([]);
 		vi.useRealTimers();
 		await vi.waitFor(async () => expect(await found('new')).toEqual(['new']));
+	});
+
+	it('reads every page after a failure, and says when it shows only some matches', async () => {
+		const groups = (from: number, count: number) =>
+			Response.json(
+				Array.from({ length: count }, (_, i) => ({ id: `${from + i}`, name: `g${from + i}` }))
+			);
+		answers[`GET ${ADMIN}/groups?${page}`] = () => new Response(null, { status: 500 });
+		await expect(searchGroups('')).rejects.toThrow('Keycloak answered 500');
+
+		answers[`GET ${ADMIN}/groups?${page}`] = () => groups(0, 500);
+		answers[`GET ${ADMIN}/groups?first=500&max=500&briefRepresentation=false`] = () =>
+			groups(500, 3);
+		expect(await searchGroups('g502')).toEqual({
+			groups: [{ id: '502', name: 'g502' }],
+			more: false
+		});
+		const all = await searchGroups('g');
+		expect([all.groups.length, all.more]).toEqual([50, true]);
+	});
+
+	it('uses an old list for ten minutes, then waits for a new one and reports its failure', async () => {
+		vi.useFakeTimers();
+		const old = [{ id: '1', name: 'old', path: '/old' }];
+		answers[`GET ${ADMIN}/groups?${page}`] = () => Response.json(old);
+		expect(await found('')).toEqual(['old']);
+
+		answers[`GET ${ADMIN}/groups?${page}`] = () => new Response(null, { status: 500 });
+		vi.advanceTimersByTime(599_000);
+		expect(await found('')).toEqual(['old']);
+
+		vi.advanceTimersByTime(1_000);
+		await expect(searchGroups('')).rejects.toThrow('Keycloak answered 500');
+
+		answers[`GET ${ADMIN}/groups?${page}`] = () =>
+			Response.json([{ id: '2', name: 'new', path: '/new' }]);
+		expect(await found('')).toEqual(['new']);
 	});
 });
