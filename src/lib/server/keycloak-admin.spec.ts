@@ -67,4 +67,25 @@ describe('the Keycloak Admin API', () => {
 		await expect(refusal).rejects.toBeInstanceOf(KeycloakError);
 		await expect(refusal).rejects.toMatchObject({ status: 403, caller: 'signed-in-user' });
 	});
+
+	it('says whom Keycloak refused, and what', async () => {
+		fetchMock.mockImplementation(async (url) =>
+			String(url).endsWith('/token')
+				? Response.json({ access_token: 'own-token' })
+				: new Response('no', { status: 403, statusText: 'Forbidden' })
+		);
+		const own =
+			"Keycloak answered 403 Forbidden to the dashboard's own service account (GET /groups)";
+		await expect((await asServiceAccount()).get(['groups'])).rejects.toThrow(own);
+		expect(console.error).toHaveBeenLastCalledWith(own, 'no');
+		await expect(asSignedInUser(session).get(['groups'])).rejects.toThrow('to the signed-in user');
+	});
+
+	it('says that it was Keycloak it could not reach, and why', async () => {
+		const cause = new TypeError('fetch failed');
+		fetchMock.mockRejectedValue(cause);
+		const unreachable = { message: 'Could not reach Keycloak', cause };
+		await expect(asServiceAccount()).rejects.toMatchObject(unreachable);
+		await expect(asSignedInUser(session).get(['groups'])).rejects.toMatchObject(unreachable);
+	});
 });

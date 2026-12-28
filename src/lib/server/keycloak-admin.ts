@@ -4,6 +4,11 @@ import type { Session } from './session';
 
 type Caller = 'service-account' | 'signed-in-user';
 
+const CALLERS: Record<Caller, string> = {
+	'service-account': "the dashboard's own service account",
+	'signed-in-user': 'the signed-in user'
+};
+
 export class KeycloakError extends Error {
 	constructor(
 		readonly status: number,
@@ -33,7 +38,7 @@ export function asSignedInUser(session: Session): KeycloakAdmin {
 
 function keycloakAdmin(caller: Caller, accessToken: string): KeycloakAdmin {
 	async function send(method: string, path: string[], query: Query, body?: unknown) {
-		const response = await fetch(adminUrl(path, query), {
+		const response = await ask(adminUrl(path, query), {
 			method,
 			headers: {
 				Authorization: `Bearer ${accessToken}`,
@@ -43,17 +48,10 @@ function keycloakAdmin(caller: Caller, accessToken: string): KeycloakAdmin {
 		});
 		if (!response.ok) {
 			const answer = await response.text();
-			if (response.status !== 404) {
-				console.error(
-					`Keycloak answered ${response.status} to ${method} /${path.join('/')}`,
-					answer
-				);
-			}
-			throw new KeycloakError(
-				response.status,
-				caller,
-				`Keycloak answered ${response.status} ${response.statusText}`.trim()
-			);
+			const status = `${response.status} ${response.statusText}`.trim();
+			const message = `Keycloak answered ${status} to ${CALLERS[caller]} (${method} /${path.join('/')})`;
+			if (response.status !== 404) console.error(message, answer);
+			throw new KeycloakError(response.status, caller, message);
 		}
 		return response;
 	}
@@ -65,6 +63,14 @@ function keycloakAdmin(caller: Caller, accessToken: string): KeycloakAdmin {
 	};
 }
 
+async function ask(url: string, init: RequestInit): Promise<Response> {
+	try {
+		return await fetch(url, init);
+	} catch (cause) {
+		throw new Error('Could not reach Keycloak', { cause });
+	}
+}
+
 function realmUrl(): string {
 	if (!env.KEYCLOAK_REALM_URL) {
 		throw new Error('KEYCLOAK_REALM_URL is not configured');
@@ -74,7 +80,8 @@ function realmUrl(): string {
 
 function adminUrl(path: string[], query: Query): string {
 	const segments = path.map((segment) => {
-		// fetch() resolves these against the rest of the URL, encoded or not.
+		// fetch() resolves the dots against the rest of the URL, encoded or not, and
+		// an empty segment names the list instead of one entry.
 		if (['', '.', '..'].includes(segment)) {
 			throw new Error(`Not a path segment: ${JSON.stringify(segment)}`);
 		}
@@ -88,7 +95,7 @@ function adminUrl(path: string[], query: Query): string {
 }
 
 async function serviceAccountToken(): Promise<string> {
-	const response = await fetch(`${realmUrl()}/protocol/openid-connect/token`, {
+	const response = await ask(`${realmUrl()}/protocol/openid-connect/token`, {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
 		body: new URLSearchParams({

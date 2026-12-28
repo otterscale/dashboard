@@ -16,7 +16,7 @@ export function isPlatformAdmin(session: Session): boolean {
 
 /**
  * A token says who was a platform admin when it was issued; Keycloak looks it up,
- * so its refusal of the user means that this was taken away since.
+ * so it can refuse someone whose token still says admin.
  */
 export async function asPlatformAdmin(
 	session: Session | null,
@@ -28,14 +28,22 @@ export async function asPlatformAdmin(
 	try {
 		return await action(session);
 	} catch (e) {
-		if (e instanceof KeycloakError && e.caller === 'signed-in-user') {
-			if (e.status === 401 || e.status === 403) return refuse(403, { code: 'revoked' });
-			if (e.status === 404) return refuse(404, { code: 'not_found' });
-			if (e.status === 409) return refuse(409, { code: 'duplicate' });
-		}
-		console.error('A request about grants failed', e);
-		return refuse(502, { code: 'failed', message: e instanceof Error ? e.message : String(e) });
+		const refusal = refusalOf(e);
+		if (refusal.code === 'failed') console.error('A request about grants failed', e);
+		return refuse(STATUS[refusal.code], refusal);
 	}
+}
+
+const STATUS = { signed_out: 401, revoked: 403, not_found: 404, duplicate: 409, failed: 502 };
+
+export function refusalOf(e: unknown): GrantRefusal & { code: keyof typeof STATUS } {
+	if (e instanceof KeycloakError && e.caller === 'signed-in-user') {
+		if (e.status === 401) return { code: 'signed_out' };
+		if (e.status === 403) return { code: 'revoked' };
+		if (e.status === 404) return { code: 'not_found' };
+		if (e.status === 409) return { code: 'duplicate' };
+	}
+	return { code: 'failed', message: e instanceof Error ? e.message : String(e) };
 }
 
 export function parseGroupIds(value: unknown): string[] | null {

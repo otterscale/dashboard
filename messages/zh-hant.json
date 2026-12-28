@@ -1902,7 +1902,7 @@
 	"grants_use_forbidden": "你不是這個叢集的管理員",
 	"grants_in_use": "這個授權還在使用中，所以沒有刪除。",
 	"grants_confirm_again": "叢集的狀況和你剛才看到的不同，請再確認一次清單。",
-	"grants_revoked": "你的平台管理員權限已被收回，請重新登入",
+	"grants_revoked": "Keycloak 拒絕了這個要求，你的平台管理員權限可能已被收回。請重新登入。",
 	"grants_not_platform_admin": "只有平台管理員可以管理群組授權。",
 	"grants_signed_out": "你已登出，請重新登入。",
 	"grants_not_found": "這個授權或群組已經不存在，請重新載入頁面。",

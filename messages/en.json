@@ -1902,7 +1902,7 @@
 	"grants_use_forbidden": "you are not an administrator of this cluster",
 	"grants_in_use": "This grant is in use, so it was not deleted.",
 	"grants_confirm_again": "The clusters changed since you looked. Check the list again.",
-	"grants_revoked": "Your platform administrator access was taken away. Sign in again.",
+	"grants_revoked": "Keycloak refused this. Your platform administrator access may have been taken away. Sign in again.",
 	"grants_not_platform_admin": "Only platform administrators can manage grants.",
 	"grants_signed_out": "You are signed out. Sign in again.",
 	"grants_not_found": "This grant or group no longer exists. Reload the page.",

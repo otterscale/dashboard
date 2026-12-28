@@ -11,6 +11,7 @@ vi.mock('$app/env/private', () => ({
 import type { ClusterUse } from '$lib/grants';
 import type { Session } from '$lib/server/session';
 
+import { GET as listNames } from '../grant-names/+server';
 import { GET as listGroups } from '../groups/+server';
 import { DELETE, GET as getUses, PATCH } from './[name]/+server';
 import { GET, POST } from './+server';
@@ -19,7 +20,7 @@ const GROUP = '0b80f151-8dd4-4440-8b3f-f28786e3da4b';
 const OTHER_GROUP = 'd5ff522d-00d3-47fe-b9b8-2201a8eeccbb';
 
 let grants: Map<string, Set<string>>;
-let refusals: Record<string, number>;
+let refusals: Record<string, number | (() => number | null)>;
 let writes: string[];
 let keycloakCalls: number;
 
@@ -33,19 +34,25 @@ async function keycloak(input: string, init: RequestInit = {}): Promise<Response
 	if (url.pathname.endsWith('/token')) return Response.json({ access_token: 'own-token' });
 
 	const path = url.pathname.replace('/admin/realms/otterscale', '');
-	const own = new Headers(init.headers).get('Authorization') === 'Bearer own-token';
+	const headers = new Headers(init.headers);
+	const own = headers.get('Authorization') === 'Bearer own-token';
+	const refusal = refusals[`${method} ${path}`] ?? (own ? null : refusals['*']);
+	const refused = typeof refusal === 'function' ? refusal() : refusal;
+	if (refused) return new Response(null, { status: refused });
 	if (path === '/clients') {
 		return own
 			? Response.json([{ id: 'uuid', clientId: 'dashboard' }])
 			: new Response(null, { status: 403 });
 	}
-	if (own) return new Response(null, { status: 403 });
-
-	const refusal = refusals[`${method} ${path}`] ?? refusals['*'];
-	if (refusal) return new Response(null, { status: refusal });
-	if (method !== 'GET') writes.push(`${method} ${path}`);
+	if (own && !(method === 'GET' && path === '/clients/uuid/roles')) {
+		return new Response(null, { status: 403 });
+	}
 
 	const body = typeof init.body === 'string' ? JSON.parse(init.body) : undefined;
+	if (body && headers.get('Content-Type') !== 'application/json') {
+		return new Response(null, { status: 415 });
+	}
+	if (method !== 'GET') writes.push(`${method} ${path}`);
 	const role = (name: string) => ({ id: `id-${name}`, name });
 	const [, name, groupsOf] =
 		path.match(/^\/clients\/uuid\/roles\/([^/]+)(\/groups)?$/)?.map(decodeURIComponent) ?? [];
@@ -60,6 +67,7 @@ async function keycloak(input: string, init: RequestInit = {}): Promise<Response
 	}
 	if (mapping) {
 		const groups = grants.get(body[0].name)!;
+		if (body[0].id !== role(body[0].name).id) return new Response(null, { status: 404 });
 		if (method === 'POST') groups.add(mapping);
 		else groups.delete(mapping);
 		return new Response(null, { status: 204 });
@@ -164,6 +172,27 @@ describe('who may ask', () => {
 		expect(api).not.toHaveBeenCalled();
 	});
 
+	it('lists the names alone, for anyone signed in', async () => {
+		const member = sessionWith(['qa']);
+		expect(await send(listNames, { session: member })).toEqual({ status: 200, body: ['qa'] });
+
+		keycloakCalls = 0;
+		await expect(send(listNames, { session: null })).rejects.toMatchObject({ status: 401 });
+		expect(keycloakCalls).toBe(0);
+	});
+
+	it('tells someone Keycloak no longer takes for signed in', async () => {
+		refusals['*'] = 401;
+		expect(await send(GET)).toEqual({ status: 401, body: { code: 'signed_out' } });
+	});
+
+	it('does not take a refusal of the service account for one of the user', async () => {
+		refusals['GET /clients'] = 403;
+		const { status, body } = await send(GET);
+		expect([status, body.code]).toEqual([502, 'failed']);
+		expect(body.message).toContain("the dashboard's own service account");
+	});
+
 	it('tells a platform admin whose role was taken away, instead of an empty list', async () => {
 		refusals['*'] = 403;
 		expect(await send(GET)).toEqual({ status: 403, body: { code: 'revoked' } });
@@ -197,10 +226,11 @@ describe('names', () => {
 	});
 
 	it('are not taken twice', async () => {
-		expect(await send(POST, { body: { name: 'qa', groups: [] } })).toEqual({
-			status: 409,
-			body: { code: 'duplicate' }
-		});
+		const duplicate = { status: 409, body: { code: 'duplicate' } };
+		expect(await send(POST, { body: { name: 'qa', groups: [] } })).toEqual(duplicate);
+
+		refusals['POST /clients/uuid/roles'] = 409;
+		expect(await send(POST, { body: { name: 'at-once', groups: [GROUP] } })).toEqual(duplicate);
 		expect(writes).toEqual([]);
 	});
 });
