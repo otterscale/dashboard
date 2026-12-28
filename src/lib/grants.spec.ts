@@ -80,17 +80,27 @@ describe('sameUse', () => {
 			{ kind: 'binding', name: 'y' }
 		]
 	};
-	const unknown: ClusterUse = { cluster: 'b', state: 'unknown', reason: 'timeout' };
+	const unchecked = (reason: string, ...resources: string[]) =>
+		resources.map((resource) => ({ resource, reason }));
+	const unknown: ClusterUse = {
+		cluster: 'b',
+		state: 'unknown',
+		unchecked: unchecked('timeout', 'workspaces', 'rolebindings')
+	};
 
 	it('ignores order and the wording of a reason', () => {
 		const reordered = { ...used, by: [...used.by].reverse() };
-		expect(sameUse([used, unknown], [{ ...unknown, reason: 'refused' }, reordered])).toBe(true);
+		const refused = { ...unknown, unchecked: unchecked('refused', 'rolebindings', 'workspaces') };
+		expect(sameUse([used, unknown], [refused, reordered])).toBe(true);
 	});
 
-	it('sees that some places could not be checked', () => {
-		const partly: ClusterUse = { ...used, unchecked: 'forbidden' };
+	it('sees that something else could not be checked', () => {
+		const partly: ClusterUse = { ...used, unchecked: unchecked('timeout', 'rolebindings') };
 		expect(sameUse([used], [partly])).toBe(false);
-		expect(sameUse([partly], [{ ...partly, unchecked: 'timeout' }])).toBe(true);
+		expect(sameUse([partly], [{ ...partly }])).toBe(true);
+		const others = unchecked('timeout', 'workspaces');
+		expect(sameUse([partly], [{ ...partly, unchecked: others }])).toBe(false);
+		expect(sameUse([unknown], [{ ...unknown, unchecked: others }])).toBe(false);
 	});
 
 	it('sees another cluster, state or place', () => {

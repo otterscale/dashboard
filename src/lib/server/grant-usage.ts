@@ -8,6 +8,7 @@ import {
 	type ClusterUse,
 	type GrantName,
 	type GrantUse,
+	type Unchecked,
 	USE_FORBIDDEN
 } from '$lib/grants';
 import type { Workspace } from '$lib/workspace-access';
@@ -32,34 +33,39 @@ async function useIn(
 	cluster: string,
 	name: GrantName
 ): Promise<ClusterUse> {
-	const list = async <T>(group: string, version: string, resource: string): Promise<T[]> => {
-		const { items = [] } = await call<{ items?: { object?: T }[] }>(
-			svelteFetch,
-			'otterscale.resource.v1.ResourceService/List',
-			{ cluster, group, version, resource }
-		);
-		return items.flatMap(({ object }) => object ?? []);
+	const check = async <T>(
+		group: string,
+		version: string,
+		resource: string,
+		usesIn: (all: T[], name: GrantName) => GrantUse[]
+	): Promise<{ by: GrantUse[]; unchecked: Unchecked[] }> => {
+		try {
+			const { items = [] } = await call<{ items?: { object?: T }[] }>(
+				svelteFetch,
+				'otterscale.resource.v1.ResourceService/List',
+				{ cluster, group, version, resource }
+			);
+			const all = items.flatMap(({ object }) => object ?? []);
+			return { by: usesIn(all, name), unchecked: [] };
+		} catch (e) {
+			return { by: [], unchecked: [{ resource, reason: reasonOf(e) }] };
+		}
 	};
 	const rbac = 'rbac.authorization.k8s.io';
 
-	const answers = await Promise.allSettled([
-		list<Workspace>('tenant.otterscale.io', 'v1alpha1', 'workspaces').then((all) =>
-			workspaceUses(all, name)
-		),
-		list<ClusterRoleBinding>(rbac, 'v1', 'clusterrolebindings').then((all) =>
-			clusterRoleUses(all, name)
-		),
-		list<RoleBinding>(rbac, 'v1', 'rolebindings').then((all) => roleUses(all, name))
+	const answers = await Promise.all([
+		check<Workspace>('tenant.otterscale.io', 'v1alpha1', 'workspaces', workspaceUses),
+		check<ClusterRoleBinding>(rbac, 'v1', 'clusterrolebindings', clusterRoleUses),
+		check<RoleBinding>(rbac, 'v1', 'rolebindings', roleUses)
 	]);
-
-	const by = answers.flatMap((answer) => (answer.status === 'fulfilled' ? answer.value : []));
-	const failure = answers.find((answer) => answer.status === 'rejected');
+	const by = unique(answers.flatMap((answer) => answer.by));
+	const unchecked = answers.flatMap((answer) => answer.unchecked);
 	if (by.length > 0) {
-		const unchecked = failure && { unchecked: reasonOf(failure.reason) };
-		return { cluster, state: 'used', by: unique(by), ...unchecked };
+		return { cluster, state: 'used', by, ...(unchecked.length > 0 && { unchecked }) };
 	}
-	if (failure) return { cluster, state: 'unknown', reason: reasonOf(failure.reason) };
-	return { cluster, state: 'unused' };
+	return unchecked.length > 0
+		? { cluster, state: 'unknown', unchecked }
+		: { cluster, state: 'unused' };
 }
 
 function workspaceUses(workspaces: Workspace[], name: GrantName): GrantUse[] {

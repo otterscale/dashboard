@@ -130,6 +130,10 @@ async function send(
 	return { status: response.status, body: response.status === 204 ? null : await response.json() };
 }
 
+const unchecked = (reason: string, ...resources: string[]) =>
+	resources.map((resource) => ({ resource, reason }));
+const everything = ['workspaces', 'clusterrolebindings', 'rolebindings'];
+
 const workspaceWith = (name: string, grant: string) => ({
 	metadata: { name },
 	spec: { members: [], groups: [{ subject: grant, role: 'edit' }] }
@@ -259,7 +263,7 @@ describe('creating', () => {
 		const body = { name: 'dev', groups: [GROUP] };
 		const uses: ClusterUse[] = [
 			{ cluster: 'one', state: 'used', by: [{ kind: 'workspace', name: 'old' }] },
-			{ cluster: 'two', state: 'unknown', reason: 'forbidden' }
+			{ cluster: 'two', state: 'unknown', unchecked: unchecked('forbidden', ...everything) }
 		];
 		const ask = { status: 409, body: { code: 'confirm', uses } };
 		expect(await send(POST, { body })).toEqual(ask);
@@ -274,7 +278,10 @@ describe('creating', () => {
 			workspaces: [workspaceWith('old', 'dev')],
 			clusterrolebindings: 'permission_denied'
 		};
-		const partly = [{ ...uses[0], unchecked: 'forbidden' }, uses[1]];
+		const partly = [
+			{ ...uses[0], unchecked: unchecked('forbidden', 'clusterrolebindings') },
+			uses[1]
+		];
 		expect(await send(POST, { body: { ...body, confirmed: uses } })).toEqual({
 			status: 409,
 			body: { code: 'confirm', uses: partly }
@@ -374,7 +381,7 @@ describe('deleting', () => {
 		const uses = (await send(getUses, { name: 'qa' })).body.uses;
 		expect(uses).toEqual([
 			{ cluster: 'one', state: 'unused' },
-			{ cluster: 'two', state: 'unknown', reason: 'two: unavailable' }
+			{ cluster: 'two', state: 'unknown', unchecked: unchecked('two: unavailable', ...everything) }
 		]);
 
 		const ask = { status: 409, body: { code: 'confirm', uses } };

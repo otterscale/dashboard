@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { GroupRef } from '$lib/grants';
+import { m } from '$lib/messages';
 
-import { ask, explain, explainGroups } from './api';
+import { ask, explain, explainGroups, explainUnchecked } from './api';
 
 afterEach(() => void vi.unstubAllGlobals());
 
@@ -31,6 +32,24 @@ describe('explainGroups', () => {
 		expect(lines).toEqual([
 			`QA, Dev: ${explain({ code: 'revoked' })}`,
 			`Ops: ${explain({ code: 'group_not_found' })}`
+		]);
+	});
+});
+
+describe('explainUnchecked', () => {
+	it('names what could not be listed under each reason', () => {
+		expect(
+			explainUnchecked([
+				{ resource: 'workspaces', reason: 'forbidden' },
+				{ resource: 'clusterrolebindings', reason: '502 Bad Gateway' },
+				{ resource: 'rolebindings', reason: 'forbidden' }
+			])
+		).toEqual([
+			m.grants_use_unknown({
+				resources: 'workspaces, rolebindings',
+				reason: m.grants_use_forbidden()
+			}),
+			m.grants_use_unknown({ resources: 'clusterrolebindings', reason: '502 Bad Gateway' })
 		]);
 	});
 });

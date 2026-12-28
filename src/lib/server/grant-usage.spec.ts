@@ -7,13 +7,14 @@ import { findGrantUse } from './grant-usage';
 const group = (name: string) => [{ kind: 'Group', name }];
 const AGENT = { 'app.kubernetes.io/name': 'otterscale-agent' };
 
-function api(content: Record<string, object[]>, refused: string[] = []) {
+function api(content: Record<string, object[]>, refused: string[] = [], failed: string[] = []) {
 	return (async (path: string, init: RequestInit) => {
 		if (path.endsWith('/ListLinks')) return Response.json({ links: [{ cluster: 'c' }] });
 		const { resource } = JSON.parse(init.body as string);
 		if (refused.includes(resource)) {
 			return Response.json({ code: 'permission_denied', message: 'no' }, { status: 403 });
 		}
+		if (failed.includes(resource)) return new Response('<h1>no upstream</h1>', { status: 502 });
 		return Response.json({ items: (content[resource] ?? []).map((object) => ({ object })) });
 	}) as typeof fetch;
 }
@@ -77,23 +78,32 @@ describe('findGrantUse', () => {
 		]);
 	});
 
-	it('says so when it could only check a part of a cluster', async () => {
-		const bindings = ['clusterrolebindings', 'rolebindings'];
+	it('names everything it could not check in a cluster, next to what it found', async () => {
 		const workspaces = [
 			{ metadata: { name: 'ml' }, spec: { groups: [{ subject: 'qa', role: 'view' }] } }
 		];
-		expect(await findGrantUse(api({ workspaces }, bindings), 'qa' as GrantName)).toEqual([
+		const refused = api({ workspaces }, ['rolebindings'], ['clusterrolebindings']);
+		expect(await findGrantUse(refused, 'qa' as GrantName)).toEqual([
 			{
 				cluster: 'c',
 				state: 'used',
 				by: [{ kind: 'workspace', name: 'ml' }],
-				unchecked: 'forbidden'
+				unchecked: [
+					{ resource: 'clusterrolebindings', reason: '502' },
+					{ resource: 'rolebindings', reason: 'forbidden' }
+				]
 			}
 		]);
-		expect(await findGrantUse(api({}, bindings), 'qa' as GrantName)).toEqual([
-			{ cluster: 'c', state: 'unknown', reason: 'forbidden' }
-		]);
 	});
+
+	it.each(['workspaces', 'clusterrolebindings', 'rolebindings'])(
+		'does not call a cluster unused when only its %s could not be checked',
+		async (resource) => {
+			expect(await findGrantUse(api({}, [resource]), 'qa' as GrantName)).toEqual([
+				{ cluster: 'c', state: 'unknown', unchecked: [{ resource, reason: 'forbidden' }] }
+			]);
+		}
+	);
 
 	it('gives up on a cluster that does not answer, without calling it unused', async () => {
 		vi.useFakeTimers();
@@ -103,11 +113,16 @@ describe('findGrantUse', () => {
 				: new Promise(() => {})) as typeof fetch;
 		const uses = findGrantUse(silent, 'qa' as GrantName);
 		await vi.advanceTimersByTimeAsync(10_000);
+		const reason = 'No answer to otterscale.resource.v1.ResourceService/List within 10 seconds';
 		expect(await uses).toEqual([
 			{
 				cluster: 'c',
 				state: 'unknown',
-				reason: 'No answer to otterscale.resource.v1.ResourceService/List within 10 seconds'
+				unchecked: [
+					{ resource: 'workspaces', reason },
+					{ resource: 'clusterrolebindings', reason },
+					{ resource: 'rolebindings', reason }
+				]
 			}
 		]);
 	});

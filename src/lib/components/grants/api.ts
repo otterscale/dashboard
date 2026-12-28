@@ -1,6 +1,13 @@
 import lodash from 'lodash';
 
-import type { GrantNameProblem, GrantRefusal, GroupFailure, GroupRef } from '$lib/grants';
+import {
+	type GrantNameProblem,
+	type GrantRefusal,
+	type GroupFailure,
+	type GroupRef,
+	type Unchecked,
+	USE_FORBIDDEN
+} from '$lib/grants';
 import { m } from '$lib/messages';
 
 export type Answer<T> = { ok: true; data: T } | { ok: false; refusal: GrantRefusal };
@@ -77,4 +84,15 @@ export function explainGroups(failed: GroupFailure[], groups: GroupRef[]): strin
 			m.grants_groups_failed({ groups: all.map(({ id }) => nameOf(id)).join(', '), reason })
 		)
 		.join('\n');
+}
+
+/** A line for every reason, with the resources it kept from being listed. */
+export function explainUnchecked(unchecked: Unchecked[]): string[] {
+	const byReason = lodash.groupBy(unchecked, ({ reason }) => reason);
+	return Object.entries(byReason).map(([reason, all]) =>
+		m.grants_use_unknown({
+			resources: all.map(({ resource }) => resource).join(', '),
+			reason: reason === USE_FORBIDDEN ? m.grants_use_forbidden() : reason
+		})
+	);
 }

@@ -4,8 +4,10 @@
 	import LinkIcon from '@lucide/svelte/icons/link';
 
 	import * as Item from '$lib/components/ui/item';
-	import { type ClusterUse, type GrantUse, USE_FORBIDDEN } from '$lib/grants';
+	import type { ClusterUse, GrantUse } from '$lib/grants';
 	import { m } from '$lib/messages';
+
+	import { explainUnchecked } from './api';
 
 	let { uses }: { uses: ClusterUse[] } = $props();
 
@@ -15,8 +17,6 @@
 		'cluster-binding': m.grants_use_cluster_binding,
 		binding: m.grants_use_binding
 	};
-	const explain = (reason: string) =>
-		reason === USE_FORBIDDEN ? m.grants_use_forbidden() : reason;
 </script>
 
 <ul class="flex max-h-72 flex-col gap-2 overflow-y-auto" data-testid="cluster-uses">
@@ -35,19 +35,17 @@
 				<Item.Content class="min-w-0">
 					<Item.Title class="wrap-anywhere">{use.cluster}</Item.Title>
 					<div class="text-sm wrap-anywhere text-muted-foreground">
-						{#if use.state === 'used'}
-							{#each use.by as { kind, name } (`${kind}:${name}`)}
-								<p>{kinds[kind]({ name })}</p>
-							{/each}
-							{#if use.unchecked !== undefined}
-								<p class="text-destructive">
-									{m.grants_use_rest_unknown({ reason: explain(use.unchecked) })}
-								</p>
-							{/if}
-						{:else if use.state === 'unknown'}
-							{m.grants_use_unknown({ reason: explain(use.reason) })}
-						{:else}
+						{#if use.state === 'unused'}
 							{m.grants_use_none()}
+						{:else}
+							{#if use.state === 'used'}
+								{#each use.by as { kind, name } (`${kind}:${name}`)}
+									<p>{kinds[kind]({ name })}</p>
+								{/each}
+							{/if}
+							{#each explainUnchecked(use.unchecked ?? []) as line (line)}
+								<p class="text-destructive">{line}</p>
+							{/each}
 						{/if}
 					</div>
 				</Item.Content>

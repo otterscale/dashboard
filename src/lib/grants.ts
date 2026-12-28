@@ -67,11 +67,15 @@ export interface GrantUse {
 	name: string;
 }
 
-/** `unchecked` is the reason why there may be more than `by` says. */
+export interface Unchecked {
+	resource: string;
+	reason: string;
+}
+
 export type ClusterUse =
 	| { cluster: string; state: 'unused' }
-	| { cluster: string; state: 'used'; by: GrantUse[]; unchecked?: string }
-	| { cluster: string; state: 'unknown'; reason: string };
+	| { cluster: string; state: 'used'; by: GrantUse[]; unchecked?: Unchecked[] }
+	| { cluster: string; state: 'unknown'; unchecked: Unchecked[] };
 
 export const USE_FORBIDDEN = 'forbidden';
 
@@ -81,9 +85,10 @@ export function sameUse(a: readonly ClusterUse[], b: readonly ClusterUse[]): boo
 }
 
 function useKey(use: ClusterUse): string {
-	if (use.state !== 'used') return JSON.stringify([use.cluster, use.state]);
-	const by = use.by.map(({ kind, name }) => `${kind}:${name}`).sort();
-	return JSON.stringify([use.cluster, use.state, by, use.unchecked !== undefined]);
+	if (use.state === 'unused') return JSON.stringify([use.cluster, use.state]);
+	const by = use.state === 'used' ? use.by.map(({ kind, name }) => `${kind}:${name}`).sort() : [];
+	const unchecked = use.unchecked?.map(({ resource }) => resource).sort() ?? [];
+	return JSON.stringify([use.cluster, use.state, by, unchecked]);
 }
 
 export type GrantRefusal =
