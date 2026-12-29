@@ -6,7 +6,11 @@
 	import { SvelteMap } from 'svelte/reactivity';
 
 	import Form from '$lib/components/dynamic-form/form.svelte';
-	import { findGroup, groupProblem } from '$lib/components/dynamic-form/widgets/group-combobox';
+	import {
+		findGroup,
+		groupProblem,
+		remember
+	} from '$lib/components/dynamic-form/widgets/group-combobox';
 	import GroupComboboxWidget from '$lib/components/dynamic-form/widgets/group-combobox.svelte';
 	import RoleComboboxWidget from '$lib/components/dynamic-form/widgets/role-combobox.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
@@ -38,10 +42,10 @@
 	const rows = () =>
 		((form && getValueSnapshot(form)) ?? []) as unknown as Partial<WorkspaceGroup>[];
 
-	const known = new SvelteMap<string, GroupRef | null | undefined>();
+	const known = new SvelteMap<string, GroupRef | null>();
 
 	function show(id: string, group: GroupRef | null | undefined) {
-		known.set(id, group);
+		remember(known, id, group);
 		const named = nameGroup(rows(), group);
 		if (form && !lodash.isEqual(named, rows())) setValue(form, named as unknown as FormValue);
 	}

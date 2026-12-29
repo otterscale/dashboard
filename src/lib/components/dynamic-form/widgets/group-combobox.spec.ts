@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { GroupRef } from '$lib/groups';
 import { m } from '$lib/messages';
 import { nameGroup } from '$lib/workspace-access';
 
-import { findGroup, groupProblem, offered, searchGroups } from './group-combobox';
+import { findGroup, groupProblem, offered, remember, searchGroups } from './group-combobox';
 
 const GROUP = '15c38de9-b223-4e78-9612-5865f6060e2f';
 const server = vi.fn<typeof fetch>();
@@ -83,5 +84,23 @@ describe('a group that a workspace has', () => {
 		const group = { id: GROUP, name: 'ml-squad' };
 		expect(groupProblem(group)).toBeUndefined();
 		expect(groupProblem({ ...group, missing: true })).toBe(m.group_mismatch());
+	});
+
+	it('stays marked after a later lookup that failed, not after one that found it', () => {
+		const known = new Map<string, GroupRef | null>();
+		const problem = () => groupProblem(known.get(GROUP));
+		remember(known, GROUP, undefined);
+		expect(problem()).toBeUndefined();
+
+		remember(known, GROUP, { id: GROUP, name: 'ml-squad', missing: true });
+		remember(known, GROUP, undefined);
+		expect(problem()).toBe(m.group_mismatch());
+
+		remember(known, GROUP, null);
+		remember(known, GROUP, undefined);
+		expect(problem()).toBe(m.group_gone());
+
+		remember(known, GROUP, { id: GROUP, name: 'ml-squad' });
+		expect(problem()).toBeUndefined();
 	});
 });

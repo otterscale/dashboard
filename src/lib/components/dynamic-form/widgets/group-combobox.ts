@@ -38,6 +38,15 @@ export function offered(
 	return groups.filter(({ id }) => id === value || !taken.includes(id));
 }
 
+/** A lookup that failed says nothing about the group, so what is known stays. */
+export function remember(
+	known: Map<string, GroupRef | null>,
+	id: string,
+	group: GroupRef | null | undefined
+): void {
+	if (group !== undefined) known.set(id, group);
+}
+
 export function groupProblem(group: GroupRef | null | undefined): string | undefined {
 	if (group === null) return m.group_gone();
 	return group?.missing && m.group_mismatch();
