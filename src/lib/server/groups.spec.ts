@@ -80,6 +80,7 @@ describe('searchGroups', () => {
 
 		expect(await found('')).toEqual(['ops', 'QA', 'QA-hc', 'teams']);
 		expect(await found('qa')).toEqual(['QA', 'QA-hc']);
+		expect(await found(' qa ')).toEqual(['QA', 'QA-hc']);
 		expect(await found('hsinchu')).toEqual(['QA-hc']);
 		expect(await found('keycloak')).toEqual(['ops', 'teams']);
 		expect(await found('==')).toEqual([]);
@@ -90,6 +91,16 @@ describe('searchGroups', () => {
 		expect(await found('new')).toEqual([]);
 		vi.useRealTimers();
 		await vi.waitFor(async () => expect(await found('new')).toEqual(['new']));
+	});
+
+	it('reads the groups once for searches at the same time', async () => {
+		answers[`GET ${ADMIN}/groups?${page}`] = () =>
+			Response.json([
+				{ id: '1', name: 'ops', path: '/ops' },
+				{ id: '2', name: 'qa', path: '/qa' }
+			]);
+		expect(await Promise.all([found('ops'), found('')])).toEqual([['ops'], ['ops', 'qa']]);
+		expect(requests.filter((request) => request.includes('/groups?'))).toHaveLength(1);
 	});
 
 	it('reads every page after a failure, and says when it shows only some matches', async () => {

@@ -51,7 +51,7 @@ describe('groupRef', () => {
 		});
 	});
 
-	it('marks a group that does not match the directory, under its current name', () => {
+	it('marks a group that does not match the directory, and keeps the name the directory gave it', () => {
 		const ad = attributes({ sAMAccountName: 'QA', 'missing-since': '2026-12-28' });
 		expect(groupRef({ id: '1', name: 'renamed', attributes: ad })).toEqual({
 			id: '1',

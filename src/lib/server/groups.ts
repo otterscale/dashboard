@@ -3,6 +3,7 @@ import type { GroupRef, GroupSearch } from '$lib/groups';
 import { groupRef, type KeycloakGroup } from './directory-group';
 import { asServiceAccount, KeycloakError } from './keycloak-admin';
 
+// Made for a short time by the cleanup CronJob of the otterscale chart. Must match the chart's name.
 const CHECK_GROUP = 'otterscale-group-check';
 const GROUPS_PAGE = 500;
 const GROUPS_FRESH_MS = 60_000;

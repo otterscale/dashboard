@@ -9,16 +9,18 @@ vi.mock('$app/env/private', () => ({
 import type { Session } from '$lib/server/session';
 
 import * as one from './[id]/+server';
-import * as all from './+server';
 
 const GROUP = '15c38de9-b223-4e78-9612-5865f6060e2f';
 const OTHER = 'a92526b3-f13c-4e04-b03d-84ec57b6fe7d';
 const member = { user: { sub: 'amy' }, tokenSet: { accessToken: 'user-token' } } as Session;
 
+let all: typeof import('./+server');
 let keycloak: (path: string) => Response;
 let requests: { path: string; token: string | null }[];
 
-beforeEach(() => {
+beforeEach(async () => {
+	vi.resetModules();
+	all = await import('./+server');
 	requests = [];
 	const group = { id: GROUP, name: 'ml-squad', path: '/ml-squad' };
 	keycloak = (path) => {
@@ -60,6 +62,7 @@ describe('the groups', () => {
 		const ref = { id: GROUP, name: 'ml-squad', ou: 'Keycloak' };
 		expect(await (await lookUp(member, GROUP)).json()).toEqual(ref);
 		expect(await (await search(member, 'SQUAD')).json()).toEqual({ groups: [ref], more: false });
+		expect((await (await search(member, 'other')).json()).groups).toEqual([]);
 		expect(new Set(requests.map(({ token }) => token))).toEqual(new Set(['Bearer own-token']));
 	});
 
@@ -81,9 +84,10 @@ describe('the groups', () => {
 		}
 	);
 
-	it('are not reported as gone while Keycloak refuses', async () => {
+	it('are not reported as gone, or as an empty list, while Keycloak refuses', async () => {
 		keycloak = () => new Response(null, { status: 403, statusText: 'Forbidden' });
 		const why = "Keycloak answered 403 Forbidden to the dashboard's own service account";
 		await expect(lookUp(member, GROUP)).rejects.toMatchObject(refused(502, why));
+		await expect(search(member)).rejects.toMatchObject(refused(502, why));
 	});
 });
