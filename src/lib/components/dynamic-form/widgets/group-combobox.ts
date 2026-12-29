@@ -7,17 +7,35 @@ export async function searchGroups(text: string, signal: AbortSignal): Promise<G
 	return response.json();
 }
 
-export async function findGroup(id: string): Promise<GroupRef | null> {
-	const response = await fetch(`/rest/groups/${encodeURIComponent(id)}`);
-	if (response.status === 404) return null;
-	if (!response.ok) throw new Error(await reasonOf(response));
-	return response.json();
+/** `null` when the group is gone, `undefined` when that could not be found out. */
+export async function findGroup(id: string): Promise<GroupRef | null | undefined> {
+	try {
+		const response = await fetch(`/rest/groups/${encodeURIComponent(id)}`);
+		if (response.status === 404) return null;
+		if (!response.ok) throw new Error(await reasonOf(response));
+		return await response.json();
+	} catch (error) {
+		console.error(
+			`Failed to look up the group ${id}, so the name in the workspace is left as it is:`,
+			error
+		);
+		return undefined;
+	}
 }
 
 async function reasonOf(response: Response): Promise<string> {
 	if (response.status === 401) return m.groups_signed_out();
 	const answer = await response.json().catch(() => null);
 	return answer?.message ?? `${response.status} ${response.statusText}`.trim();
+}
+
+/** `taken` has the groups of every row, so also the `value` of the row itself. */
+export function offered(
+	groups: GroupRef[],
+	value: unknown,
+	taken: (string | undefined)[]
+): GroupRef[] {
+	return groups.filter(({ id }) => id === value || !taken.includes(id));
 }
 
 export function groupProblem(group: GroupRef | null | undefined): string | undefined {

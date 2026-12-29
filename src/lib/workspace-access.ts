@@ -51,8 +51,10 @@ export function workspaceSteps(workspaceSchema: object): string[] {
 
 export function nameGroup(
 	groups: Partial<WorkspaceGroup>[],
-	{ id, name }: GroupRef
+	current: GroupRef | null | undefined
 ): Partial<WorkspaceGroup>[] {
+	if (!current) return groups;
+	const { id, name } = current;
 	return groups.map((group) => (group?.subject === id ? { ...group, name } : group));
 }
 

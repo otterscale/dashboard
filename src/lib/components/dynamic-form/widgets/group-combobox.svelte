@@ -36,7 +36,7 @@
 	import { m } from '$lib/messages';
 	import { cn } from '$lib/utils.js';
 
-	import { groupProblem, searchGroups } from './group-combobox';
+	import { groupProblem, offered, searchGroups } from './group-combobox';
 
 	const ctx = getFormContext();
 
@@ -51,9 +51,7 @@
 	let searchTerm = $state('');
 	let found = $state<GroupSearch | null>(null);
 	let failure = $state('');
-	const offered = $derived(
-		found?.groups.filter(({ id }) => id === value || !taken?.().includes(id)) ?? []
-	);
+	const choices = $derived(offered(found?.groups ?? [], value, taken?.() ?? []));
 
 	let request: AbortController | undefined;
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -136,7 +134,7 @@
 					<p class="p-4 text-sm text-destructive">{failure}</p>
 				{:else if !found}
 					<Command.Loading class="p-4 text-sm">{m.import_cluster_searching()}</Command.Loading>
-				{:else if offered.length === 0}
+				{:else if choices.length === 0}
 					<Empty.Root>
 						<Empty.Header>
 							<Empty.Media>
@@ -147,7 +145,7 @@
 					</Empty.Root>
 				{:else}
 					<Command.Group>
-						{#each offered as group (group.id)}
+						{#each choices as group (group.id)}
 							{@const problem = groupProblem(group)}
 							<Command.Item
 								value={group.id}

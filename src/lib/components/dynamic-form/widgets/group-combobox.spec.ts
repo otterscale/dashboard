@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { m } from '$lib/messages';
+import { nameGroup } from '$lib/workspace-access';
 
-import { findGroup, groupProblem, searchGroups } from './group-combobox';
+import { findGroup, groupProblem, offered, searchGroups } from './group-combobox';
 
 const GROUP = '15c38de9-b223-4e78-9612-5865f6060e2f';
 const server = vi.fn<typeof fetch>();
@@ -12,6 +13,7 @@ beforeEach(() => void vi.stubGlobal('fetch', server));
 afterEach(() => {
 	server.mockReset();
 	vi.unstubAllGlobals();
+	vi.restoreAllMocks();
 });
 
 const failures: [string, () => Response, string][] = [
@@ -36,28 +38,50 @@ describe('the groups to choose from', () => {
 		server.mockImplementation(async () => answer());
 		await expect(searchGroups('', signal)).rejects.toThrow(why);
 	});
+
+	it('leave out the groups of other rows, not the one of the row itself', () => {
+		const [own, other, free] = ['own', 'other', 'free'].map((id) => ({ id, name: id }));
+		const taken = ['own', 'other', undefined];
+		expect(offered([own, other, free], 'own', taken)).toEqual([own, free]);
+		expect(offered([own, other, free], undefined, taken)).toEqual([free]);
+	});
 });
 
 describe('a group that a workspace has', () => {
-	it('is known, known to be gone, or unknown with the reason', async () => {
+	const stored = [{ subject: GROUP, name: 'stored', role: 'view' }];
+
+	it('gets its current name', async () => {
 		server.mockResolvedValue(Response.json({ id: GROUP, name: 'ml-squad' }));
-		expect(await findGroup(GROUP)).toEqual({ id: GROUP, name: 'ml-squad' });
+		const group = await findGroup(GROUP);
+		expect(group).toEqual({ id: GROUP, name: 'ml-squad' });
 		expect(server).toHaveBeenCalledWith(`/rest/groups/${GROUP}`);
-
-		server.mockResolvedValue(Response.json({ message: 'Group not found' }, { status: 404 }));
-		expect(await findGroup(GROUP)).toBeNull();
-
-		for (const [, answer, why] of failures) {
-			server.mockResolvedValue(answer());
-			await expect(findGroup(GROUP)).rejects.toThrow(why);
-		}
+		expect(nameGroup(stored, group)).toEqual([{ ...stored[0], name: 'ml-squad' }]);
 	});
 
-	it('is marked when it is gone or does not match the directory, not while unknown', () => {
+	it('keeps the stored name and is marked when it is gone', async () => {
+		server.mockResolvedValue(Response.json({ message: 'Group not found' }, { status: 404 }));
+		const group = await findGroup(GROUP);
+		expect(group).toBeNull();
+		expect(groupProblem(group)).toBe(m.group_gone());
+		expect(nameGroup(stored, group)).toEqual(stored);
+	});
+
+	it.each(failures)(
+		'keeps the stored name and is not marked when %s fails, and the log says why',
+		async (_, answer, why) => {
+			const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+			server.mockResolvedValue(answer());
+			const group = await findGroup(GROUP);
+			expect(group).toBeUndefined();
+			expect(groupProblem(group)).toBeUndefined();
+			expect(nameGroup(stored, group)).toEqual(stored);
+			expect(String(log.mock.lastCall?.[1])).toContain(why);
+		}
+	);
+
+	it('is marked when it does not match the directory', () => {
 		const group = { id: GROUP, name: 'ml-squad' };
 		expect(groupProblem(group)).toBeUndefined();
-		expect(groupProblem(undefined)).toBeUndefined();
 		expect(groupProblem({ ...group, missing: true })).toBe(m.group_mismatch());
-		expect(groupProblem(null)).toBe(m.group_gone());
 	});
 });

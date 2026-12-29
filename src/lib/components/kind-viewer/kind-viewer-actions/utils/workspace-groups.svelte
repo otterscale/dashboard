@@ -38,24 +38,15 @@
 	const rows = () =>
 		((form && getValueSnapshot(form)) ?? []) as unknown as Partial<WorkspaceGroup>[];
 
-	const known = new SvelteMap<string, GroupRef | null>();
+	const known = new SvelteMap<string, GroupRef | null | undefined>();
 
-	function show(group: GroupRef) {
-		known.set(group.id, group);
+	function show(id: string, group: GroupRef | null | undefined) {
+		known.set(id, group);
 		const named = nameGroup(rows(), group);
 		if (form && !lodash.isEqual(named, rows())) setValue(form, named as unknown as FormValue);
 	}
 
-	async function lookUp(id: string) {
-		try {
-			const group = await findGroup(id);
-			if (group) show(group);
-			else known.set(id, null);
-		} catch (error) {
-			console.error(`Failed to look up the group ${id}, so its stored name is shown:`, error);
-		}
-	}
-	onMount(() => groups.forEach(({ subject }) => void lookUp(subject)));
+	onMount(() => groups.forEach(async ({ subject }) => show(subject, await findGroup(subject))));
 </script>
 
 <Form
@@ -123,7 +114,7 @@
 					selectWidget: GroupComboboxWidget
 				},
 				'ui:options': {
-					TailoredGroupComboboxOnSelect: show,
+					TailoredGroupComboboxOnSelect: (group: GroupRef) => show(group.id, group),
 					TailoredGroupComboboxTaken: () => rows().map((row) => row?.subject),
 					TailoredGroupComboboxProblem: (id: string) => groupProblem(known.get(id))
 				}
