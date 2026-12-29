@@ -11,7 +11,6 @@
 	import ServerIcon from '@lucide/svelte/icons/server';
 	import TerminalIcon from '@lucide/svelte/icons/terminal';
 	import UserIcon from '@lucide/svelte/icons/user';
-	import UsersIcon from '@lucide/svelte/icons/users';
 	import { type Link, LinkService } from '@otterscale/api/link/v1';
 	import { ResourceService } from '@otterscale/api/resource/v1';
 	import type { AppsV1Deployment } from '@otterscale/types';
@@ -32,7 +31,6 @@
 	import { page } from '$app/state';
 	import * as Code from '$lib/components/custom/code';
 	import Form from '$lib/components/dynamic-form/form.svelte';
-	import ImportClusterAdministratorGroups from '$lib/components/layout/import-cluster-administrator-groups.svelte';
 	import ImportClusterAdministrators, {
 		type KeycloakUser
 	} from '$lib/components/layout/import-cluster-administrators.svelte';
@@ -104,8 +102,9 @@
 	// having connected yet). Cleared on the next successful poll.
 	let pollError = $state('');
 
+	// Owned here so reset() can clear it and submitClusterInfo can read it; the
+	// picker UI and its user search live in <ImportClusterAdministrators>.
 	let selectedUsers = $state<KeycloakUser[]>([]);
-	let selectedGrants = $state<string[]>([]);
 
 	// No --values and no --version: helm-controller doesn't inherit either once the
 	// agent release below hands Flux over to Flux itself, so anything set here is
@@ -350,7 +349,6 @@
 		clusterNameFormReference = null;
 		clusterInfoFormReference = null;
 		selectedUsers = [];
-		selectedGrants = [];
 	}
 
 	// Each visible wizard button lives outside its sjsf `<form>`, so it triggers that form's
@@ -393,7 +391,6 @@
 			const result = await issueAgentValues({
 				cluster: clusterName,
 				extraUsers: selectedUsers.map((u) => u.id).filter((id) => id),
-				extraGroups: [...selectedGrants],
 				clusterInfo: {
 					externalAddress: (values.externalAddress ?? '').trim(),
 					// The API and the chart both want one "min-max" string; the form keeps
@@ -621,7 +618,7 @@
 </Dialog.Root>
 
 {#snippet stepClusterName()}
-	<div class="-mx-1 flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-1">
+	<div class="flex flex-col gap-6">
 		<div class="flex flex-col gap-1">
 			<h3 class="text-xl font-bold">{m.import_cluster_info_title()}</h3>
 			<p class="text-sm text-muted-foreground">{m.import_cluster_info_description()}</p>
@@ -638,8 +635,6 @@
 			/>
 
 			<ImportClusterAdministrators bind:users={selectedUsers} />
-			<ImportClusterAdministratorGroups bind:grants={selectedGrants} />
-			<Field.FieldDescription>{m.import_cluster_administrators_again()}</Field.FieldDescription>
 		</Field.FieldGroup>
 	</div>
 {/snippet}
@@ -788,20 +783,6 @@
 						<Item.Actions class="text-sm font-medium">
 							{m.import_cluster_admin_count({ count: selectedUsers.length })}
 						</Item.Actions>
-					</Item.Root>
-				{/if}
-
-				{#if selectedGrants.length > 0}
-					<Item.Root variant="outline" size="sm">
-						<Item.Media variant="icon">
-							<UsersIcon class="text-muted-foreground" />
-						</Item.Media>
-						<Item.Content>
-							<Item.Title class="font-normal text-muted-foreground">
-								{m.import_cluster_administrator_groups()}
-							</Item.Title>
-						</Item.Content>
-						<Item.Actions class="text-sm font-medium">{selectedGrants.join(', ')}</Item.Actions>
 					</Item.Root>
 				{/if}
 			</Item.Group>

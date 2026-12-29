@@ -1,6 +1,12 @@
 /**
  * Issues a joining cluster's agent values through the otterscale API.
  *
+ * Called over Connect's JSON protocol rather than the generated client:
+ * `@otterscale/api` is published separately from the server and its current
+ * release (1.4.1) predates `IssueAgentValues`, so going through `createClient`
+ * would make this wizard wait on a package release. Swap this for
+ * `linkClient.issueAgentValues(...)` once the package carries the procedure.
+ *
  * The request routes through hooks.server.ts's handleProxy on the strength of
  * the `x-proxy-target` header, which is what attaches the signed-in user's
  * access token. Nothing is decided here: the procedure is admin-only on the
@@ -36,7 +42,6 @@ export interface IssueAgentValuesRequest {
 	cluster: string;
 	/** Keycloak subjects bound to cluster-admin alongside the caller, who is always included. */
 	extraUsers: string[];
-	extraGroups: string[];
 	clusterInfo: AgentClusterInfo;
 }
 
