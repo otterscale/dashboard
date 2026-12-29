@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
 
 import {
+	nameGroup,
+	setGroups,
+	supportsGroups,
 	type Workspace,
 	type WorkspaceGroup,
 	workspaceRole,
-	workspacesOf
+	workspacesOf,
+	workspaceSteps,
+	workspaceYaml
 } from './workspace-access';
 
 function workspace(
@@ -77,5 +83,68 @@ describe('workspacesOf', () => {
 			workspace('own', [{ subject: 'amy', role: 'admin' }])
 		];
 		expect(workspacesOf(all, amy).map((w) => w.metadata?.name)).toEqual(['group', 'own']);
+	});
+});
+
+describe('the workspace forms', () => {
+	const schema = (spec: object) => ({ properties: { spec: { properties: spec } } });
+
+	it('have a step for groups only with a tenant-operator that knows them', () => {
+		const groups = { items: { properties: { subject: {}, role: {}, name: {} } } };
+		const current = schema({ members: {}, groups });
+		expect(supportsGroups(current)).toBe(true);
+		const [first, ...others] = ['members', 'network-isolation', 'resource-quota', 'review'];
+		expect(workspaceSteps(current)).toEqual([first, 'groups', ...others]);
+
+		const older = schema({ members: {} });
+		expect(supportsGroups(older)).toBe(false);
+		expect(workspaceSteps(older)).toEqual([first, ...others]);
+	});
+
+	it('send the groups that were chosen, and none once all are removed', () => {
+		const edited = workspace('w', [owner], [{ subject: QA, name: 'qa', role: 'view' }]);
+		const sent = () => parse(workspaceYaml(edited)).spec;
+		setGroups(edited, [
+			{ subject: ML, name: 'ml-squad', role: 'edit' },
+			{ subject: QA, name: undefined, role: 'view' }
+		]);
+		expect(sent().groups).toEqual([
+			{ subject: ML, name: 'ml-squad', role: 'edit' },
+			{ subject: QA, role: 'view' }
+		]);
+
+		setGroups(edited, []);
+		expect(sent()).toEqual({ namespace: 'w', members: [owner] });
+	});
+
+	it('name the group with the id, and keep every other row and its role', () => {
+		const rows = [
+			{ subject: ML, name: 'before', role: 'edit' },
+			{ subject: QA, name: 'qa', role: 'view' },
+			{},
+			{ role: 'admin' }
+		];
+		expect(nameGroup(rows, { id: ML, name: 'after' })).toEqual([
+			{ subject: ML, name: 'after', role: 'edit' },
+			...rows.slice(1)
+		]);
+		expect(nameGroup(rows, { id: SALES, name: 'picked away meanwhile' })).toEqual(rows);
+	});
+
+	it.each([
+		...['NO', 'on', 'y', '~', 'null', '1_000', '0777', '12:30', '2026-12-28'],
+		...['0X1F', '0O17', '0B1', '1e3_0', 'a\u2028b', '儲存 #1', 'R&D "x" \\d']
+	])('send the name %j as a text, whatever a cluster takes for something else', (name) => {
+		const groups = [{ subject: ML, name, role: 'view' }];
+		const yaml = workspaceYaml(workspace('w', [owner], groups));
+		expect(yaml).toContain(`name: ${JSON.stringify(name)}\n`);
+		expect(parse(yaml).spec.groups).toEqual(groups);
+	});
+
+	it('keep a label whose key is a boolean to a cluster', () => {
+		const labels = { on: '1', team: 'no' };
+		const yaml = workspaceYaml({ metadata: { labels } });
+		expect(parse(yaml, { version: '1.1' }).metadata.labels).toEqual(labels);
+		expect(yaml).toContain('team: "no"');
 	});
 });

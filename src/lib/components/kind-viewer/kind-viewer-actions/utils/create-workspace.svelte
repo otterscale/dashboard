@@ -20,7 +20,6 @@
 	import { getContext, type Snippet } from 'svelte';
 	import Monaco from 'svelte-monaco';
 	import { toast } from 'svelte-sonner';
-	import { stringify } from 'yaml';
 
 	import { page } from '$app/state';
 	import Form from '$lib/components/dynamic-form/form.svelte';
@@ -36,6 +35,15 @@
 	import { Progress } from '$lib/components/ui/progress/index.js';
 	import * as Tabs from '$lib/components/ui/tabs/index.js';
 	import { bump } from '$lib/stores/pulse.svelte';
+	import {
+		setGroups,
+		supportsGroups,
+		type WorkspaceGroup,
+		workspaceSteps,
+		workspaceYaml
+	} from '$lib/workspace-access';
+
+	import WorkspaceGroups from './workspace-groups.svelte';
 
 	let {
 		cluster,
@@ -71,9 +79,8 @@
 	const transport: Transport = getContext('transport');
 	const resourceClient = createClient(ResourceService, transport);
 
-	const formCount = 4;
-	const steps = Array.from({ length: formCount + 1 }, (_, index) => String(index + 1));
-	const [firstStep] = steps;
+	const steps = $derived(['metadata', ...workspaceSteps(jsonSchema)]);
+	const firstStep = 'metadata';
 
 	let values = $state(getInitialValues());
 	let resourceLimitation = $state(getInitialResourceLimitation());
@@ -81,7 +88,7 @@
 	let isSubmitting = $state(false);
 	let membersFormReference = $state(null);
 
-	let value = $derived(stringify(values));
+	let value = $derived(workspaceYaml(values));
 	const currentIndex = $derived(steps.indexOf(currentStep));
 
 	function getInitialValues() {
@@ -99,6 +106,7 @@
 						serviceAccount: false
 					}
 				],
+				groups: undefined as WorkspaceGroup[] | undefined,
 				networkIsolation: {
 					enabled: false
 				}
@@ -160,7 +168,7 @@
 			</Item.Content>
 		</Item.Root>
 		<Tabs.Root value={currentStep}>
-			<Tabs.Content value={steps[0]}>
+			<Tabs.Content value="metadata">
 				<Form
 					schema={{
 						...lodash.omit(lodash.get(jsonSchema, 'properties.metadata') as Schema, 'properties'),
@@ -196,7 +204,7 @@
 				</Form>
 			</Tabs.Content>
 
-			<Tabs.Content value={steps[1]}>
+			<Tabs.Content value="members">
 				<Form
 					bind:reference={membersFormReference}
 					schema={{
@@ -374,7 +382,21 @@
 				</Form>
 			</Tabs.Content>
 
-			<Tabs.Content value={steps[2]}>
+			{#if supportsGroups(jsonSchema)}
+				<Tabs.Content value="groups">
+					<WorkspaceGroups
+						schema={jsonSchema}
+						groups={[]}
+						onprevious={handlePrevious}
+						onsubmit={(groups) => {
+							setGroups(values, groups);
+							handleNext();
+						}}
+					/>
+				</Tabs.Content>
+			{/if}
+
+			<Tabs.Content value="network-isolation">
 				<Form
 					schema={{
 						...lodash.omit(
@@ -442,7 +464,7 @@
 				</Form>
 			</Tabs.Content>
 
-			<Tabs.Content value={steps[3]}>
+			<Tabs.Content value="resource-quota">
 				{@const editable = role === 'Cluster Admin'}
 				<Form
 					schema={{
@@ -607,7 +629,7 @@
 				</Form>
 			</Tabs.Content>
 
-			<Tabs.Content value={steps[formCount]} class="min-h-[77vh]">
+			<Tabs.Content value="review" class="min-h-[77vh]">
 				<div class="flex h-full flex-col gap-3">
 					<Monaco
 						options={{

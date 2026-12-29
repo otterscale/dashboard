@@ -1832,5 +1832,21 @@
 	"tooltip_describe_view": "Describe 檢視",
 	"tooltip_json_view": "JSON 檢視",
 	"tooltip_yaml_view": "YAML 檢視",
-	"tooltip_download_as": "下載為 {format}"
+	"tooltip_download_as": "下載為 {format}",
+	"groups_load_failed": "無法載入群組。{reason}",
+	"groups_signed_out": "你已登出，請重新登入。",
+	"groups_search": "用名稱或 OU 搜尋...",
+	"groups_none_found": "找不到其他群組。",
+	"groups_more": "還有其他符合的群組，請輸入更多字縮小範圍。",
+	"group_mismatch": "和目錄對不上，成員可能沒有權限。",
+	"group_gone": "群組已不存在。",
+	"workspace_groups_title": "群組",
+	"workspace_groups_description": "把角色給整個群組。群組與成員在 AD 或 Keycloak 管理。有多個角色的人取最高的。",
+	"workspace_group": "群組",
+	"workspace_add_group": "新增群組",
+	"workspace_group_identifier": "識別碼",
+	"workspace_group_identifier_description": "群組在 Keycloak 的 ID。",
+	"workspace_group_name": "名稱",
+	"workspace_group_name_description": "群組在 AD 或 Keycloak 的名稱，只用來顯示。",
+	"workspace_group_name_placeholder": "選擇群組後自動帶入"
 }

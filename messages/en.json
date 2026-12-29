@@ -1832,5 +1832,21 @@
 	"tooltip_describe_view": "Describe view",
 	"tooltip_json_view": "JSON view",
 	"tooltip_yaml_view": "YAML view",
-	"tooltip_download_as": "Download as {format}"
+	"tooltip_download_as": "Download as {format}",
+	"groups_load_failed": "Couldn't load the groups. {reason}",
+	"groups_signed_out": "You are signed out. Sign in again.",
+	"groups_search": "Search by name or OU...",
+	"groups_none_found": "No other groups found.",
+	"groups_more": "There are more matches. Type more to narrow them down.",
+	"group_mismatch": "Does not match the directory. Members may have no access.",
+	"group_gone": "This group no longer exists.",
+	"workspace_groups_title": "Groups",
+	"workspace_groups_description": "Give a role to everyone in a group. Groups and their members are managed in AD or Keycloak. Someone with several roles gets the highest one.",
+	"workspace_group": "Group",
+	"workspace_add_group": "Add Group",
+	"workspace_group_identifier": "Identifier",
+	"workspace_group_identifier_description": "ID of the group in Keycloak.",
+	"workspace_group_name": "Name",
+	"workspace_group_name_description": "Name of the group in AD or Keycloak. Only for display.",
+	"workspace_group_name_placeholder": "Derived by Identifier"
 }

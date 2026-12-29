@@ -1,5 +1,8 @@
 import type { TenantOtterscaleIoV1Alpha1Workspace } from '@otterscale/types';
+import lodash from 'lodash';
+import { stringify } from 'yaml';
 
+import type { GroupRef } from '$lib/groups';
 import type { User } from '$lib/server/session';
 
 export interface WorkspaceGroup {
@@ -30,4 +33,43 @@ export function workspaceRole(workspace: Workspace, user: Who): string | null {
 
 export function workspacesOf(workspaces: Workspace[], user: Who): Workspace[] {
 	return workspaces.filter((workspace) => workspaceRole(workspace, user) !== null);
+}
+
+export function supportsGroups(workspaceSchema: object): boolean {
+	return lodash.has(workspaceSchema, 'properties.spec.properties.groups.items.properties.subject');
+}
+
+export function workspaceSteps(workspaceSchema: object): string[] {
+	return [
+		'members',
+		...(supportsGroups(workspaceSchema) ? ['groups'] : []),
+		'network-isolation',
+		'resource-quota',
+		'review'
+	];
+}
+
+/** Someone may have picked another group while this one was looked up, so it goes by the id. */
+export function nameGroup(
+	groups: Partial<WorkspaceGroup>[],
+	{ id, name }: GroupRef
+): Partial<WorkspaceGroup>[] {
+	return groups.map((group) => (group?.subject === id ? { ...group, name } : group));
+}
+
+export function setGroups(workspace: object, groups: WorkspaceGroup[]): void {
+	if (groups.length > 0) lodash.set(workspace, ['spec', 'groups'], groups);
+	else lodash.unset(workspace, ['spec', 'groups']);
+}
+
+/**
+ * A cluster takes more plain words for numbers and booleans than `yaml` knows, `0X1F`
+ * for one, so every text is quoted. `compat` is for the keys, which stay readable.
+ */
+export function workspaceYaml(workspace: object): string {
+	return stringify(workspace, {
+		defaultStringType: 'QUOTE_DOUBLE',
+		defaultKeyType: 'PLAIN',
+		compat: 'yaml-1.1'
+	});
 }
