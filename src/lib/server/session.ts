@@ -176,6 +176,7 @@ export type SessionUser = {
 
 export type User = SessionUser & {
 	roles: string[];
+	groups: string[];
 };
 
 export type TokenSet = {

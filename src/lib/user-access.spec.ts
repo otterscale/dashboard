@@ -10,8 +10,8 @@ import {
 
 const MINUTE = 60_000;
 
-const access = (roles: string[], more: Partial<RefreshedAccess> = {}): RefreshedAccess => ({
-	user: { sub: 'u1', username: 'amy', name: 'Amy', email: '', picture: '', roles },
+const access = (groups: string[], more: Partial<RefreshedAccess> = {}): RefreshedAccess => ({
+	user: { sub: 'u1', username: 'amy', name: 'Amy', email: '', picture: '', roles: [], groups },
 	clusterAdmin: 'allowed',
 	clusterMetricsAccess: 'allowed',
 	currentForMs: 4 * MINUTE,
@@ -36,7 +36,7 @@ afterEach(() => {
 
 describe('refreshing the access of the signed-in user', () => {
 	it('asks once a newer token is due, by the clock of the browser alone', async () => {
-		const loaded = access(['admin', 'qa']);
+		const loaded = access(['ops', 'qa']);
 		expect(knownAccess(loaded)).toBe(loaded);
 
 		vi.advanceTimersByTime(4 * MINUTE - 1);
@@ -46,7 +46,7 @@ describe('refreshing the access of the signed-in user', () => {
 		vi.advanceTimersByTime(1);
 		answers(access(['qa'], { clusterAdmin: 'denied' }));
 		const newer = await refreshAccess(loaded, 'c 1');
-		expect(newer).toMatchObject({ user: { roles: ['qa'] }, clusterAdmin: 'denied' });
+		expect(newer).toMatchObject({ user: { groups: ['qa'] }, clusterAdmin: 'denied' });
 		expect(knownAccess(loaded)).toBe(newer);
 		expect(server.mock.calls.map(([url]) => url)).toEqual([
 			'/rest/user-access?cluster=c+1&namespace='
@@ -69,7 +69,7 @@ describe('refreshing the access of the signed-in user', () => {
 		expect(knownAccess(loaded)).toBe(loaded);
 
 		answers(access(['qa', 'dev']));
-		expect((await refreshAccess(loaded, 'c')).user.roles).toEqual(['qa', 'dev']);
+		expect((await refreshAccess(loaded, 'c')).user.groups).toEqual(['qa', 'dev']);
 	});
 
 	it.each(['clusterAdmin', 'clusterMetricsAccess'] as const)(
@@ -78,7 +78,7 @@ describe('refreshing the access of the signed-in user', () => {
 			const loaded = access([], { [check]: 'denied', currentForMs: 0 });
 			answers(access(['qa'], { [check]: 'unknown' }));
 			expect(await refreshAccess(loaded, 'c')).toMatchObject({
-				user: { roles: ['qa'] },
+				user: { groups: ['qa'] },
 				clusterAdmin: 'allowed',
 				clusterMetricsAccess: 'allowed',
 				[check]: 'denied'
@@ -106,7 +106,7 @@ describe('refreshing the access of the signed-in user', () => {
 		timeout.abort();
 		expect(await waiting).toBe(loaded);
 		answers(access(['dev']));
-		expect((await refreshAccess(loaded, 'c')).user.roles).toEqual(['dev']);
+		expect((await refreshAccess(loaded, 'c')).user.groups).toEqual(['dev']);
 	});
 
 	it('keeps what it learned while another page is preloaded', async () => {
@@ -114,7 +114,7 @@ describe('refreshing the access of the signed-in user', () => {
 		answers(access([]));
 		await refreshAccess(loaded, 'c');
 		knownAccess(access(['admin']));
-		expect(knownAccess(loaded).user.roles).toEqual([]);
+		expect(knownAccess(loaded).user.groups).toEqual([]);
 	});
 });
 
@@ -146,7 +146,7 @@ describe('refreshing the rules of the open workspace', () => {
 	])('keeps the last ones when they %s, and asks again the next time', async (_, answer) => {
 		const [loaded, workspace] = [access([], { currentForMs: 0 }), opened()];
 		answers(access(['qa'], { rules: answer }));
-		expect((await refreshAccess(loaded, 'c', workspace)).user.roles).toEqual(['qa']);
+		expect((await refreshAccess(loaded, 'c', workspace)).user.groups).toEqual(['qa']);
 		expect(knownRules(workspace)).toEqual(rules('get'));
 
 		answers(access(['qa'], { rules: rules('list') }));

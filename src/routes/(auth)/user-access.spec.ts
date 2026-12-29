@@ -19,8 +19,11 @@ import { load as serverLoad } from './+layout.server';
 
 const NOW = new Date('2026-12-28T08:00:00Z');
 
-function signedIn(roles: string[]): Session {
-	const claims = { resource_access: { dashboard: { roles } } };
+const QA = 'a92526b3-f13c-4e04-b03d-84ec57b6fe7d';
+const DEV = '15c38de9-b223-4e78-9612-5865f6060e2f';
+
+function signedIn(roles: string[], groups: string[] = []): Session {
+	const claims = { resource_access: { dashboard: { roles } }, groups: [...groups, ...roles] };
 	return {
 		user: { sub: 'u1', username: 'amy', name: 'Amy', email: '', picture: '' },
 		tokenSet: {
@@ -86,9 +89,9 @@ afterEach(() => {
 
 describe('the access of the signed-in user', () => {
 	it('comes from the token and the cluster when a page is loaded', async () => {
-		const { page, depends } = await open(signedIn(['admin', 'qa']), allowed(true), 'c1');
+		const { page, depends } = await open(signedIn(['admin'], [QA]), allowed(true), 'c1');
 		expect(page).toMatchObject({
-			user: { sub: 'u1', roles: ['admin', 'qa'] },
+			user: { sub: 'u1', roles: ['admin'], groups: [QA] },
 			isClusterAdmin: true,
 			canViewClusterMetrics: true
 		});
@@ -124,16 +127,26 @@ describe('the access of the signed-in user', () => {
 	});
 
 	it('is refreshed with the same questions, for as long as the token stays current', async () => {
-		const { access, fetch } = await refresh(signedIn(['qa']), allowed(true), { cluster: 'c1' });
+		const { access, fetch } = await refresh(signedIn(['admin'], [QA]), allowed(true), {
+			cluster: 'c1'
+		});
 		expect(access).toEqual({
-			user: { sub: 'u1', username: 'amy', name: 'Amy', email: '', picture: '', roles: ['qa'] },
+			user: {
+				sub: 'u1',
+				username: 'amy',
+				name: 'Amy',
+				email: '',
+				picture: '',
+				roles: ['admin'],
+				groups: [QA]
+			},
 			clusterAdmin: 'allowed',
 			clusterMetricsAccess: 'allowed',
 			currentForMs: 240_000
 		});
 		expect(fetch).toHaveBeenCalledTimes(2);
 
-		const elsewhere = await refresh(signedIn(['qa']), allowed(true));
+		const elsewhere = await refresh(signedIn([]), allowed(true));
 		expect(elsewhere.access.clusterAdmin).toBe('denied');
 		expect(elsewhere.fetch).not.toHaveBeenCalled();
 	});
@@ -146,11 +159,11 @@ describe('the access of the signed-in user', () => {
 	});
 
 	it('changes on the open page after a refresh', async () => {
-		const { page, again } = await open(signedIn(['admin', 'qa']), allowed(true), 'c1');
-		browserAsks(signedIn(['qa']), allowed(false));
+		const { page, again } = await open(signedIn(['admin'], [QA]), allowed(true), 'c1');
+		browserAsks(signedIn([], [DEV]), allowed(false));
 		await refreshAccess(page.loadedAccess, 'c1');
 		expect(await again()).toMatchObject({
-			user: { roles: ['qa'] },
+			user: { roles: [], groups: [DEV] },
 			isClusterAdmin: false,
 			canViewClusterMetrics: false
 		});
@@ -206,10 +219,10 @@ describe('the rules of the open workspace', () => {
 	});
 
 	it('change after a refresh, which asks about the namespace that is known', async () => {
-		const { page: access } = await open(signedIn(['qa']), allowed(true), 'c1');
+		const { page: access } = await open(signedIn([], [QA]), allowed(true), 'c1');
 		const { page, again } = await openWorkspace(cluster(rules('get')));
 
-		browserAsks(signedIn(['qa']), cluster(rules('get', 'list'), { namespace: 'not read again' }));
+		browserAsks(signedIn([], [QA]), cluster(rules('get', 'list'), { namespace: 'not read again' }));
 		await refreshAccess(access.loadedAccess, 'c1', page.loadedWorkspace);
 		expect(await again()).toMatchObject({
 			namespace: 'ns-ml',
@@ -222,12 +235,12 @@ describe('the rules of the open workspace', () => {
 		['cannot be read', null],
 		['come back without a status', {}]
 	])('stay what they were when they %s', async (_, status) => {
-		const { page: access } = await open(signedIn(['qa']), allowed(true), 'c1');
+		const { page: access } = await open(signedIn([], [QA]), allowed(true), 'c1');
 		const { page, again } = await openWorkspace(cluster(rules('get')));
 
-		browserAsks(signedIn(['dev']), cluster(status));
+		browserAsks(signedIn([], [DEV]), cluster(status));
 		const newer = await refreshAccess(access.loadedAccess, 'c1', page.loadedWorkspace);
-		expect(newer.user.roles).toEqual(['dev']);
+		expect(newer.user.groups).toEqual([DEV]);
 		expect((await again()).selfsubjectrulesreviewStatus).toEqual(rules('get'));
 	});
 
