@@ -43,7 +43,6 @@
 	import * as Sidebar from '$lib/components/ui/sidebar';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import * as Tooltip from '$lib/components/ui/tooltip';
-	import { PLATFORM_ADMIN_GRANT } from '$lib/grants';
 	import { m } from '$lib/messages';
 	import { breadcrumbs } from '$lib/stores';
 	import { pulse } from '$lib/stores/pulse.svelte';
@@ -869,7 +868,7 @@
 										{/each}
 									</DropdownMenu.RadioGroup>
 								{/if}
-								{#if data.user.grants.includes(PLATFORM_ADMIN_GRANT)}
+								{#if data.user.roles.includes('admin')}
 									<RegisteClusterTrigger bind:open={importOpen} />
 								{/if}
 							</DropdownMenu.Group>

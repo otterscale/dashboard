@@ -6,8 +6,6 @@ const optional = (value: string | undefined) => value;
 
 export const variables = defineEnvVars({
 	API_URL: { schema: optional },
-	GROUP_REMOVAL_DAYS: { schema: optional },
-	HARBOR_ADMIN_GRANT: { schema: optional },
 	KEYCLOAK_CLIENT_ID: { schema: optional },
 	KEYCLOAK_CLIENT_SECRET: { schema: optional },
 	KEYCLOAK_REALM_URL: { schema: optional },

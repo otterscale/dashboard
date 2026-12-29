@@ -88,7 +88,7 @@ describe('the access of the signed-in user', () => {
 	it('comes from the token and the cluster when a page is loaded', async () => {
 		const { page, depends } = await open(signedIn(['admin', 'qa']), allowed(true), 'c1');
 		expect(page).toMatchObject({
-			user: { sub: 'u1', grants: ['admin', 'qa'] },
+			user: { sub: 'u1', roles: ['admin', 'qa'] },
 			isClusterAdmin: true,
 			canViewClusterMetrics: true
 		});
@@ -126,7 +126,7 @@ describe('the access of the signed-in user', () => {
 	it('is refreshed with the same questions, for as long as the token stays current', async () => {
 		const { access, fetch } = await refresh(signedIn(['qa']), allowed(true), { cluster: 'c1' });
 		expect(access).toEqual({
-			user: { sub: 'u1', username: 'amy', name: 'Amy', email: '', picture: '', grants: ['qa'] },
+			user: { sub: 'u1', username: 'amy', name: 'Amy', email: '', picture: '', roles: ['qa'] },
 			clusterAdmin: 'allowed',
 			clusterMetricsAccess: 'allowed',
 			currentForMs: 240_000
@@ -150,7 +150,7 @@ describe('the access of the signed-in user', () => {
 		browserAsks(signedIn(['qa']), allowed(false));
 		await refreshAccess(page.loadedAccess, 'c1');
 		expect(await again()).toMatchObject({
-			user: { grants: ['qa'] },
+			user: { roles: ['qa'] },
 			isClusterAdmin: false,
 			canViewClusterMetrics: false
 		});
@@ -227,7 +227,7 @@ describe('the rules of the open workspace', () => {
 
 		browserAsks(signedIn(['dev']), cluster(status));
 		const newer = await refreshAccess(access.loadedAccess, 'c1', page.loadedWorkspace);
-		expect(newer.user.grants).toEqual(['dev']);
+		expect(newer.user.roles).toEqual(['dev']);
 		expect((await again()).selfsubjectrulesreviewStatus).toEqual(rules('get'));
 	});
 

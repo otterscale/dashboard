@@ -6,12 +6,16 @@ vi.mock('$app/env/private', () => ({
 	KEYCLOAK_CLIENT_SECRET: 'secret'
 }));
 
-import { asServiceAccount, asSignedInUser, KeycloakError } from './keycloak-admin';
-import type { Session } from './session';
+import { asServiceAccount, KeycloakError } from './keycloak-admin';
 
 const ADMIN = 'https://sso.example.com/auth/admin/realms/otterscale';
-const session = { tokenSet: { accessToken: 'user-token' } } as Session;
 const fetchMock = vi.fn<typeof fetch>();
+
+function keycloakAnswers(answer: () => Response) {
+	fetchMock.mockImplementation(async (url) =>
+		String(url).endsWith('/token') ? Response.json({ access_token: 'own-token' }) : answer()
+	);
+}
 
 beforeEach(() => {
 	vi.stubGlobal('fetch', fetchMock);
@@ -26,67 +30,53 @@ afterEach(() => {
 const calls = () =>
 	fetchMock.mock.calls.map(([url, init]) => ({
 		url: String(url),
-		method: init?.method,
+		method: init?.method ?? 'GET',
 		token: new Headers(init?.headers).get('Authorization')
 	}));
 
 describe('the Keycloak Admin API', () => {
-	it('is called with the token of whoever was named', async () => {
-		fetchMock.mockImplementation(async (url) =>
-			Response.json(String(url).endsWith('/token') ? { access_token: 'own-token' } : [])
-		);
-		await asSignedInUser(session).get(['groups'], { max: 5 });
-		await (await asServiceAccount()).get(['groups']);
+	it("is read with the token of the dashboard's own service account", async () => {
+		keycloakAnswers(() => Response.json([]));
+		await (await asServiceAccount()).get(['groups'], { max: 5 });
 		expect(calls()).toEqual([
-			{ url: `${ADMIN}/groups?max=5`, method: 'GET', token: 'Bearer user-token' },
 			{
 				url: 'https://sso.example.com/auth/realms/otterscale/protocol/openid-connect/token',
 				method: 'POST',
 				token: null
 			},
-			{ url: `${ADMIN}/groups`, method: 'GET', token: 'Bearer own-token' }
+			{ url: `${ADMIN}/groups?max=5`, method: 'GET', token: 'Bearer own-token' }
 		]);
 	});
 
-	it('keeps a name inside its own path segment', async () => {
-		fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
-		await asSignedInUser(session).delete(['clients', 'id', 'roles', 'a/../b?c#d%2e']);
-		expect(calls()[0].url).toBe(`${ADMIN}/clients/id/roles/a%2F..%2Fb%3Fc%23d%252e`);
+	it('keeps an id inside its own path segment', async () => {
+		keycloakAnswers(() => Response.json({}));
+		await (await asServiceAccount()).get(['users', 'a/../b?c#d%2e']);
+		expect(calls()[1].url).toBe(`${ADMIN}/users/a%2F..%2Fb%3Fc%23d%252e`);
 	});
 
 	it.each(['', '.', '..'])('never sends the segment %j', async (segment) => {
-		await expect(
-			asSignedInUser(session).delete(['clients', 'id', 'roles', segment])
-		).rejects.toThrow('Not a path segment');
-		expect(fetchMock).not.toHaveBeenCalled();
+		keycloakAnswers(() => Response.json({}));
+		const keycloak = await asServiceAccount();
+		await expect(keycloak.get(['users', segment])).rejects.toThrow('Not a path segment');
+		expect(fetchMock).toHaveBeenCalledTimes(1);
 	});
 
-	it('reports the status of a refusal', async () => {
-		fetchMock.mockResolvedValue(new Response('no', { status: 403, statusText: 'Forbidden' }));
-		const refusal = asSignedInUser(session).get(['groups']);
-		await expect(refusal).rejects.toBeInstanceOf(KeycloakError);
-		await expect(refusal).rejects.toMatchObject({ status: 403, caller: 'signed-in-user' });
-	});
-
-	it('says whom Keycloak refused, and leaves the request to the log', async () => {
-		fetchMock.mockImplementation(async (url) =>
-			String(url).endsWith('/token')
-				? Response.json({ access_token: 'own-token' })
-				: new Response('no', { status: 403, statusText: 'Forbidden' })
-		);
-		const own = "Keycloak answered 403 Forbidden to the dashboard's own service account";
+	it('says why it was refused, and leaves the request to the log', async () => {
+		keycloakAnswers(() => new Response('no', { status: 403, statusText: 'Forbidden' }));
+		const message = "Keycloak answered 403 Forbidden to the dashboard's own service account";
 		const cause = 'GET /groups/1: no';
 		const refusal = (await asServiceAccount()).get(['groups', '1']);
-		await expect(refusal).rejects.toMatchObject({ message: own, cause });
-		expect(console.error).toHaveBeenLastCalledWith(own, cause);
-		await expect(asSignedInUser(session).get(['groups'])).rejects.toThrow('to the signed-in user');
+		await expect(refusal).rejects.toBeInstanceOf(KeycloakError);
+		await expect(refusal).rejects.toMatchObject({ status: 403, message, cause });
+		expect(console.error).toHaveBeenLastCalledWith(message, cause);
 	});
 
 	it('says that it was Keycloak it could not reach, and why', async () => {
 		const cause = new TypeError('fetch failed');
 		fetchMock.mockRejectedValue(cause);
-		const unreachable = { message: 'Could not reach Keycloak', cause };
-		await expect(asServiceAccount()).rejects.toMatchObject(unreachable);
-		await expect(asSignedInUser(session).get(['groups'])).rejects.toMatchObject(unreachable);
+		await expect(asServiceAccount()).rejects.toMatchObject({
+			message: 'Could not reach Keycloak',
+			cause
+		});
 	});
 });

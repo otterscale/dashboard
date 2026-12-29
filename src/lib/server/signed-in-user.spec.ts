@@ -33,12 +33,12 @@ const withRoles = (roles: string[]) =>
 	token({ resource_access: { 'otterscale-dashboard': { roles }, account: { roles: ['view'] } } });
 
 describe('signedInUser', () => {
-	it('follows the current token: a refreshed one changes the grants', () => {
-		const signedIn = session(withRoles(['admin', 'ml-dev']));
-		expect(signedInUser(signedIn).grants).toEqual(['admin', 'ml-dev']);
+	it('follows the current token: a refreshed one changes the roles', () => {
+		const signedIn = session(withRoles(['admin', 'operator']));
+		expect(signedInUser(signedIn).roles).toEqual(['admin', 'operator']);
 
-		signedIn.tokenSet.accessToken = withRoles(['ml-dev']);
-		expect(signedInUser(signedIn).grants).toEqual(['ml-dev']);
+		signedIn.tokenSet.accessToken = withRoles(['operator']);
+		expect(signedInUser(signedIn).roles).toEqual(['operator']);
 	});
 
 	it('ignores roles an earlier version stored in the session at login', () => {
@@ -49,16 +49,16 @@ describe('signedInUser', () => {
 			name: 'Amy',
 			email: 'amy@example.com',
 			picture: '',
-			grants: []
+			roles: []
 		});
 	});
 
-	it('takes no grant from another client or from the groups claim', () => {
+	it('takes no role from another client or from another claim', () => {
 		const other = token({
 			resource_access: { account: { roles: ['admin'] } },
 			groups: ['admin'],
 			realm_access: { roles: ['admin'] }
 		});
-		expect(signedInUser(session(other)).grants).toEqual([]);
+		expect(signedInUser(session(other)).roles).toEqual([]);
 	});
 });

@@ -25,16 +25,14 @@ const WORKSPACE = 'ws1';
 const SETUP = `/${CLUSTER}/license`;
 const LIST = `/${CLUSTER}/${WORKSPACE}/license`;
 
-const user = { sub: 'admin-sub', grants: ['ml-dev'] };
+const user = { sub: 'admin-sub' };
 
-const workspace = (name: string, groups: { subject: string; role: string }[]) => ({
-	object: { metadata: { name }, spec: { members: [{ subject: 'someone', role: 'admin' }], groups } }
+const workspace = (name: string, subject: string) => ({
+	object: { metadata: { name }, spec: { members: [{ subject, role: 'admin' }] } }
 });
 
 const apiFetch = vi.fn(async () =>
-	Response.json({
-		items: [workspace('other', []), workspace(WORKSPACE, [{ subject: 'ml-dev', role: 'edit' }])]
-	})
+	Response.json({ items: [workspace('other', 'someone'), workspace(WORKSPACE, user.sub)] })
 ) as unknown as typeof globalThis.fetch;
 
 /** Runs a load and returns where it redirects, or null when it returns data. */

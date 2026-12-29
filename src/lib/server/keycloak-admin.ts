@@ -1,18 +1,8 @@
 import * as env from '$app/env/private';
 
-import type { Session } from './session';
-
-type Caller = 'service-account' | 'signed-in-user';
-
-const CALLERS: Record<Caller, string> = {
-	'service-account': "the dashboard's own service account",
-	'signed-in-user': 'the signed-in user'
-};
-
 export class KeycloakError extends Error {
 	constructor(
 		readonly status: number,
-		readonly caller: Caller,
 		message: string,
 		options?: ErrorOptions
 	) {
@@ -25,42 +15,22 @@ type Query = Record<string, string | number | boolean>;
 
 export interface KeycloakAdmin {
 	get<T>(path: string[], query?: Query): Promise<T>;
-	post(path: string[], body: unknown): Promise<void>;
-	delete(path: string[], body?: unknown): Promise<void>;
 }
 
 export async function asServiceAccount(): Promise<KeycloakAdmin> {
-	return keycloakAdmin('service-account', await serviceAccountToken());
-}
-
-export function asSignedInUser(session: Session): KeycloakAdmin {
-	return keycloakAdmin('signed-in-user', session.tokenSet.accessToken);
-}
-
-function keycloakAdmin(caller: Caller, accessToken: string): KeycloakAdmin {
-	async function send(method: string, path: string[], query: Query, body?: unknown) {
-		const response = await ask(adminUrl(path, query), {
-			method,
-			headers: {
-				Authorization: `Bearer ${accessToken}`,
-				...(body !== undefined && { 'Content-Type': 'application/json' })
-			},
-			body: body === undefined ? undefined : JSON.stringify(body)
-		});
-		if (!response.ok) {
-			const cause = `${method} /${path.join('/')}: ${await response.text()}`;
-			const status = `${response.status} ${response.statusText}`.trim();
-			const message = `Keycloak answered ${status} to ${CALLERS[caller]}`;
-			if (response.status !== 404) console.error(message, cause);
-			throw new KeycloakError(response.status, caller, message, { cause });
-		}
-		return response;
-	}
-
+	const headers = { Authorization: `Bearer ${await serviceAccountToken()}` };
 	return {
-		get: async (path, query = {}) => (await send('GET', path, query)).json(),
-		post: async (path, body) => void (await send('POST', path, {}, body)),
-		delete: async (path, body) => void (await send('DELETE', path, {}, body))
+		get: async (path, query = {}) => {
+			const response = await ask(adminUrl(path, query), { headers });
+			if (!response.ok) {
+				const cause = `GET /${path.join('/')}: ${await response.text()}`;
+				const status = `${response.status} ${response.statusText}`.trim();
+				const message = `Keycloak answered ${status} to the dashboard's own service account`;
+				if (response.status !== 404) console.error(message, cause);
+				throw new KeycloakError(response.status, message, { cause });
+			}
+			return response.json();
+		}
 	};
 }
 

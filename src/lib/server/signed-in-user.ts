@@ -8,19 +8,15 @@ interface AccessTokenClaims {
 	resource_access?: Record<string, { roles?: string[] }>;
 }
 
-function grantsInToken(accessToken: string): string[] {
-	const claims = decodeIdToken(accessToken) as AccessTokenClaims;
-	return claims.resource_access?.[env.KEYCLOAK_CLIENT_ID ?? '']?.roles ?? [];
-}
-
 export function signedInUser(session: Session): User {
 	const { sub, username, name, email, picture } = session.user;
+	const claims = decodeIdToken(session.tokenSet.accessToken) as AccessTokenClaims;
 	return {
 		sub,
 		username,
 		name,
 		email,
 		picture,
-		grants: grantsInToken(session.tokenSet.accessToken)
+		roles: claims.resource_access?.[env.KEYCLOAK_CLIENT_ID ?? '']?.roles ?? []
 	};
 }
