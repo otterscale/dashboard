@@ -38,6 +38,11 @@ export function offered(
 	return groups.filter(({ id }) => id === value || !taken.includes(id));
 }
 
+/** With `more`, the groups that match but are not shown can still be free. */
+export function noneFound(choices: GroupRef[], more: boolean): boolean {
+	return choices.length === 0 && !more;
+}
+
 /** A lookup that failed says nothing about the group, so what is known stays. */
 export function remember(
 	known: Map<string, GroupRef | null>,

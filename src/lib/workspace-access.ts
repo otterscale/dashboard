@@ -49,12 +49,18 @@ export function workspaceSteps(workspaceSchema: object): string[] {
 	];
 }
 
+export function takenGroups(groups: Partial<WorkspaceGroup>[]): (string | undefined)[] {
+	return groups.map((group) => group?.subject);
+}
+
+/** `null` when every row already has the current name. */
 export function nameGroup(
 	groups: Partial<WorkspaceGroup>[],
 	current: GroupRef | null | undefined
-): Partial<WorkspaceGroup>[] {
-	if (!current) return groups;
+): Partial<WorkspaceGroup>[] | null {
+	if (!current) return null;
 	const { id, name } = current;
+	if (!groups.some((group) => group?.subject === id && group.name !== name)) return null;
 	return groups.map((group) => (group?.subject === id ? { ...group, name } : group));
 }
 

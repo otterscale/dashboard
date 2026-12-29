@@ -4,7 +4,14 @@ import type { GroupRef } from '$lib/groups';
 import { m } from '$lib/messages';
 import { nameGroup } from '$lib/workspace-access';
 
-import { findGroup, groupProblem, offered, remember, searchGroups } from './group-combobox';
+import {
+	findGroup,
+	groupProblem,
+	noneFound,
+	offered,
+	remember,
+	searchGroups
+} from './group-combobox';
 
 const GROUP = '15c38de9-b223-4e78-9612-5865f6060e2f';
 const server = vi.fn<typeof fetch>();
@@ -46,6 +53,13 @@ describe('the groups to choose from', () => {
 		expect(offered([own, other, free], 'own', taken)).toEqual([own, free]);
 		expect(offered([own, other, free], undefined, taken)).toEqual([free]);
 	});
+
+	it('are none only when no more groups match than those shown', () => {
+		const choices = offered([{ id: 'other', name: 'other' }], undefined, ['other']);
+		expect(noneFound(choices, false)).toBe(true);
+		expect(noneFound(choices, true)).toBe(false);
+		expect(noneFound([{ id: 'free', name: 'free' }], false)).toBe(false);
+	});
 });
 
 describe('a group that a workspace has', () => {
@@ -64,7 +78,7 @@ describe('a group that a workspace has', () => {
 		const group = await findGroup(GROUP);
 		expect(group).toBeNull();
 		expect(groupProblem(group)).toBe(m.group_gone());
-		expect(nameGroup(stored, group)).toEqual(stored);
+		expect(nameGroup(stored, group)).toBeNull();
 	});
 
 	it.each(failures)(
@@ -75,7 +89,7 @@ describe('a group that a workspace has', () => {
 			const group = await findGroup(GROUP);
 			expect(group).toBeUndefined();
 			expect(groupProblem(group)).toBeUndefined();
-			expect(nameGroup(stored, group)).toEqual(stored);
+			expect(nameGroup(stored, group)).toBeNull();
 			expect(String(log.mock.lastCall?.[1])).toContain(why);
 		}
 	);

@@ -5,6 +5,7 @@ import {
 	nameGroup,
 	setGroups,
 	supportsGroups,
+	takenGroups,
 	type Workspace,
 	type WorkspaceGroup,
 	workspaceRole,
@@ -128,7 +129,20 @@ describe('the workspace forms', () => {
 			{ subject: ML, name: 'after', role: 'edit' },
 			...rows.slice(1)
 		]);
-		expect(nameGroup(rows, { id: SALES, name: 'picked away meanwhile' })).toEqual(rows);
+	});
+
+	it('leave the rows alone when a name is unchanged or the group was picked away', () => {
+		const rows = [{ subject: ML, name: 'ml-squad', role: 'edit' }, {}];
+		expect(nameGroup(rows, { id: ML, name: 'ml-squad' })).toBeNull();
+		expect(nameGroup(rows, { id: SALES, name: 'sales' })).toBeNull();
+	});
+
+	it('take the groups of all rows, also of one without a role', () => {
+		expect(takenGroups([{ subject: ML, role: 'edit' }, {}, { subject: QA }])).toEqual([
+			ML,
+			undefined,
+			QA
+		]);
 	});
 
 	it.each([

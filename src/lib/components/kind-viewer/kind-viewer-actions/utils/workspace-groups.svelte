@@ -16,7 +16,7 @@
 	import Button from '$lib/components/ui/button/button.svelte';
 	import type { GroupRef } from '$lib/groups';
 	import { m } from '$lib/messages';
-	import { nameGroup, type WorkspaceGroup } from '$lib/workspace-access';
+	import { nameGroup, takenGroups, type WorkspaceGroup } from '$lib/workspace-access';
 
 	let {
 		schema: workspaceSchema,
@@ -47,7 +47,7 @@
 	function show(id: string, group: GroupRef | null | undefined) {
 		remember(known, id, group);
 		const named = nameGroup(rows(), group);
-		if (form && !lodash.isEqual(named, rows())) setValue(form, named as unknown as FormValue);
+		if (form && named) setValue(form, named as unknown as FormValue);
 	}
 
 	onMount(() => groups.forEach(async ({ subject }) => show(subject, await findGroup(subject))));
@@ -119,7 +119,7 @@
 				},
 				'ui:options': {
 					TailoredGroupComboboxOnSelect: (group: GroupRef) => show(group.id, group),
-					TailoredGroupComboboxTaken: () => rows().map((row) => row?.subject),
+					TailoredGroupComboboxTaken: () => takenGroups(rows()),
 					TailoredGroupComboboxProblem: (id: string) => groupProblem(known.get(id))
 				}
 			}

@@ -36,7 +36,7 @@
 	import { m } from '$lib/messages';
 	import { cn } from '$lib/utils.js';
 
-	import { groupProblem, offered, searchGroups } from './group-combobox';
+	import { groupProblem, noneFound, offered, searchGroups } from './group-combobox';
 
 	const ctx = getFormContext();
 
@@ -134,7 +134,7 @@
 					<p class="p-4 text-sm text-destructive">{failure}</p>
 				{:else if !found}
 					<Command.Loading class="p-4 text-sm">{m.import_cluster_searching()}</Command.Loading>
-				{:else if choices.length === 0 && !found.more}
+				{:else if noneFound(choices, found.more)}
 					<Empty.Root>
 						<Empty.Header>
 							<Empty.Media>
