@@ -49,7 +49,6 @@ export function workspaceSteps(workspaceSchema: object): string[] {
 	];
 }
 
-/** Someone may have picked another group while this one was looked up, so it goes by the id. */
 export function nameGroup(
 	groups: Partial<WorkspaceGroup>[],
 	{ id, name }: GroupRef

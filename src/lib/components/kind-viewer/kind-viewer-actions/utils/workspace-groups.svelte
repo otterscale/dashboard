@@ -38,7 +38,6 @@
 	const rows = () =>
 		((form && getValueSnapshot(form)) ?? []) as unknown as Partial<WorkspaceGroup>[];
 
-	/** What Keycloak said about a group, by id: null once it is gone, nothing while unknown. */
 	const known = new SvelteMap<string, GroupRef | null>();
 
 	function show(group: GroupRef) {

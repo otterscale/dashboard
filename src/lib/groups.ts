@@ -1,4 +1,3 @@
-/** A group in Keycloak, under the name and place that the directory gives it. */
 export interface GroupRef {
 	id: string;
 	name: string;

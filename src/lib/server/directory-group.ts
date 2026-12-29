@@ -21,7 +21,6 @@ export function groupRef(group: KeycloakGroup): GroupRef {
 	};
 }
 
-/** Keycloak's own groups are in no OU: this names Keycloak and the groups above. */
 function keycloakPath({ name, path = '' }: KeycloakGroup): string {
 	return `Keycloak${path.slice(0, -name.length - 1)}`;
 }
