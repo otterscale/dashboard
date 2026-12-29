@@ -31,7 +31,15 @@ const failures: [string, () => Response, string][] = [
 		() => new Response('<h1>', { status: 504, statusText: 'Timeout' }),
 		'504 Timeout'
 	],
-	['the login', () => Response.json({ message: 'no' }, { status: 401 }), m.groups_signed_out()]
+	['the login', () => Response.json({ message: 'no' }, { status: 401 }), m.groups_signed_out()],
+	[
+		'the network',
+		() => {
+			throw new TypeError('Failed to fetch');
+		},
+		'Failed to fetch'
+	],
+	['the JSON', () => new Response('<h1>'), 'not valid JSON']
 ];
 
 describe('the groups to choose from', () => {
@@ -85,7 +93,7 @@ describe('a group that a workspace has', () => {
 		'keeps the stored name and is not marked when %s fails, and the log says why',
 		async (_, answer, why) => {
 			const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-			server.mockResolvedValue(answer());
+			server.mockImplementation(async () => answer());
 			const group = await findGroup(GROUP);
 			expect(group).toBeUndefined();
 			expect(groupProblem(group)).toBeUndefined();
