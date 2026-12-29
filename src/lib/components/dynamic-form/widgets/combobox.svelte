@@ -47,9 +47,6 @@
 	import * as Item from '$lib/components/ui/item';
 	import * as Popover from '$lib/components/ui/popover/index.js';
 	import { cn } from '$lib/utils.js';
-
-	import { matching } from './combobox';
-
 	const ctx = getFormContext();
 
 	let {
@@ -62,28 +59,24 @@
 
 	let filterValue = $state((value as string) ?? '');
 	let enumerations = $state<ComboboxEnumeration[]>([]);
-	let failure = $state('');
 
 	const enumerationsProvider = $derived(
 		retrieveUiOption(ctx, config, 'TailoredComboboxEnumerations') as (
 			filterValue: string
 		) => Promise<ComboboxEnumeration[]>
 	);
-	function fetchEnumerations() {
+	$effect(() => {
 		if (enumerationsProvider) {
 			enumerationsProvider(filterValue)
 				.then((result) => {
 					enumerations = result ?? [];
-					failure = '';
 				})
 				.catch((error) => {
 					console.error('Failed to fetch enumerations:', error);
 					enumerations = [];
-					failure = error.message;
 				});
 		}
-	}
-	$effect(fetchEnumerations);
+	});
 
 	const optionsProxy = $derived(
 		enumerations
@@ -109,7 +102,9 @@
 		retrieveUiOption(ctx, config, 'TailoredComboboxVisibility') as number
 	);
 	let visibleOptions = $derived(visibility);
-	const filteredOptions = $derived(matching(optionsProxy, filterValue));
+	const filteredOptions = $derived(
+		optionsProxy.filter((option) => option.label.includes(filterValue))
+	);
 	$effect(() => {
 		if (open === false) {
 			filterValue = '';
@@ -132,12 +127,7 @@
 	}
 </script>
 
-<Popover.Root
-	bind:open
-	onOpenChange={(isOpen) => {
-		if (isOpen && failure) fetchEnumerations();
-	}}
->
+<Popover.Root bind:open>
 	<Popover.Trigger
 		class="w-full justify-between"
 		bind:ref={triggerReference}
@@ -178,7 +168,7 @@
 							<Empty.Media>
 								<SearchXIcon />
 							</Empty.Media>
-							<Empty.Description>{failure || emptyText}</Empty.Description>
+							<Empty.Description>{emptyText}</Empty.Description>
 						</Empty.Header>
 					</Empty.Root>
 				{/if}

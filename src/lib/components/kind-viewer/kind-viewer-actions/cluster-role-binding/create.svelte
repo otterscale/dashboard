@@ -15,14 +15,12 @@
 	import { stringify } from 'yaml';
 
 	import Form from '$lib/components/dynamic-form/form.svelte';
-	import { clusterGroupOptions } from '$lib/components/dynamic-form/grant-options';
 	import ComboboxWidget from '$lib/components/dynamic-form/widgets/combobox.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import * as Item from '$lib/components/ui/item';
 	import { Progress } from '$lib/components/ui/progress/index.js';
 	import * as Tabs from '$lib/components/ui/tabs/index.js';
-	import { m } from '$lib/messages';
 
 	let {
 		schema: jsonSchema,
@@ -194,8 +192,6 @@
 	function getIdentifier(username: string): string | undefined {
 		return usernameToIdentifier[username];
 	}
-
-	const groupOptions = clusterGroupOptions();
 
 	// Derived YAML value
 	let value = $derived(stringify(submissionValues));
@@ -397,24 +393,13 @@
 					<Form
 						schema={{
 							type: 'string',
-							title: m.cluster_role_binding_group(),
-							description: m.cluster_role_binding_group_description()
+							title: 'Group Name'
 						} as Schema}
 						uiSchema={{
-							'ui:components': {
-								stringField: 'enumField',
-								selectWidget: ComboboxWidget
-							},
 							'ui:options': {
 								translations: {
 									submit: 'Next'
-								},
-								TailoredComboboxEnumerations: groupOptions,
-								TailoredComboboxVisibility: 10,
-								TailoredComboboxInput: {
-									placeholder: m.cluster_role_binding_group_placeholder()
-								},
-								TailoredComboboxEmptyText: m.grants_none_found()
+								}
 							}
 						} as UiSchemaRoot}
 						initialValue={null as FormValue}

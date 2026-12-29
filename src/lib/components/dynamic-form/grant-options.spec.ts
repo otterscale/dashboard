@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const { toast } = vi.hoisted(() => ({ toast: { error: vi.fn() } }));
 vi.mock('svelte-sonner', () => ({ toast }));
 
-import { clusterGroupOptions, grantNamesOnce } from './grant-options';
+import { grantNamesOnce } from './grant-options';
 
 const server = vi.fn<typeof fetch>();
 const missing = async () =>
@@ -15,27 +15,6 @@ afterEach(() => {
 	server.mockReset();
 	toast.error.mockReset();
 	vi.unstubAllGlobals();
-});
-
-describe('the groups a cluster role can be bound to', () => {
-	const values = async (options: ReturnType<typeof clusterGroupOptions>, typed: string) =>
-		(await options(typed)).map(({ value }) => value);
-
-	it('are the grants under their name in a cluster, and whatever was typed', async () => {
-		server.mockImplementation(async () => Response.json(['qa']));
-		const options = clusterGroupOptions();
-		expect(await values(options, '')).toEqual(['oidc:qa']);
-		expect(await values(options, 'ops ')).toEqual(['oidc:qa', 'ops']);
-		expect(await values(options, 'oidc:qa')).toEqual(['oidc:qa']);
-		expect(server).toHaveBeenCalledTimes(1);
-	});
-
-	it('can still be typed while the grants cannot be loaded', async () => {
-		server.mockImplementation(missing);
-		const options = clusterGroupOptions();
-		expect(await values(options, 'ops')).toEqual(['ops']);
-		await expect(options('')).rejects.toThrow(why);
-	});
 });
 
 describe('grantNamesOnce', () => {
