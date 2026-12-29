@@ -122,6 +122,19 @@ describe('searchGroups', () => {
 		expect([all.groups.length, all.more]).toEqual([50, true]);
 	});
 
+	it('has a group once when another one appears between two pages', async () => {
+		const top = Array.from({ length: 501 }, (_, i) => ({ id: `${i}`, name: `g${i}` }));
+		answers[`GET ${ADMIN}/groups?${page}`] = () => {
+			const first = Response.json(top.slice(0, 500));
+			top.unshift({ id: 'new', name: 'a' });
+			return first;
+		};
+		answers[`GET ${ADMIN}/groups?first=500&max=500&briefRepresentation=false`] = () =>
+			Response.json(top.slice(500));
+		expect(await found('g499')).toEqual(['g499']);
+		expect(await found('g500')).toEqual(['g500']);
+	});
+
 	it('uses an old list for ten minutes, then waits for a new one and reports its failure', async () => {
 		vi.useFakeTimers();
 		const old = [{ id: '1', name: 'old', path: '/old' }];

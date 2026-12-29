@@ -50,7 +50,7 @@ async function allGroups(): Promise<GroupRef[]> {
 
 async function loadGroups(): Promise<GroupRef[]> {
 	const keycloak = await asServiceAccount();
-	const groups: GroupRef[] = [];
+	const found = new Map<string, GroupRef>();
 	const read = async (path: string[]) => {
 		for (let first = 0; ; first += GROUPS_PAGE) {
 			const page = await keycloak.get<KeycloakGroup[]>(path, {
@@ -60,7 +60,7 @@ async function loadGroups(): Promise<GroupRef[]> {
 			});
 			for (const group of page) {
 				if (path.length === 1 && group.name === CHECK_GROUP) continue;
-				groups.push(groupRef(group));
+				found.set(group.id, groupRef(group));
 				if (group.subGroupCount) await read(['groups', group.id, 'children']);
 			}
 			if (page.length < GROUPS_PAGE) return;
@@ -68,7 +68,7 @@ async function loadGroups(): Promise<GroupRef[]> {
 	};
 	await read(['groups']);
 
-	groups.sort((a, b) => a.name.localeCompare(b.name));
+	const groups = [...found.values()].sort((a, b) => a.name.localeCompare(b.name));
 	knownGroups = { groups, at: Date.now() };
 	return groups;
 }
