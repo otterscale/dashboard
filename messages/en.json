@@ -1836,7 +1836,7 @@
 	"groups_load_failed": "Couldn't load the groups. {reason}",
 	"groups_signed_out": "You are signed out. Sign in again.",
 	"groups_search": "Search by name or OU...",
-	"groups_none_found": "No other groups found.",
+	"groups_none_found": "No groups found that can be added.",
 	"groups_more": "There are more matches. Type more to narrow them down.",
 	"group_mismatch": "Does not match the directory. Members may have no access.",
 	"group_gone": "This group no longer exists.",

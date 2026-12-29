@@ -134,7 +134,7 @@
 					<p class="p-4 text-sm text-destructive">{failure}</p>
 				{:else if !found}
 					<Command.Loading class="p-4 text-sm">{m.import_cluster_searching()}</Command.Loading>
-				{:else if choices.length === 0}
+				{:else if choices.length === 0 && !found.more}
 					<Empty.Root>
 						<Empty.Header>
 							<Empty.Media>
