@@ -44,8 +44,7 @@ function splitDn(dn: string): { type: string; value: string }[] {
 function unescape(value: string): string {
 	return value
 		.trim()
-		.replace(/(?:\\[0-9a-f]{2})+/gi, (bytes) =>
-			Buffer.from(bytes.replaceAll('\\', ''), 'hex').toString('utf8')
-		)
-		.replace(/\\(.)/gsu, '$1');
+		.replace(/((?:\\[0-9a-f]{2})+)|\\(.)/gisu, (_, bytes?: string, char?: string) =>
+			bytes ? Buffer.from(bytes.replaceAll('\\', ''), 'hex').toString('utf8') : char!
+		);
 }

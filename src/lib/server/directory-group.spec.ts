@@ -35,6 +35,12 @@ describe('groupRef', () => {
 		expect(groupRef({ id: '1', name: 'x', attributes: ad }).ou).toBe('corp/A\\B, C/北區');
 	});
 
+	it('does not read letters after an escaped backslash as a byte', () => {
+		const dn = String.raw`CN=RD,OU=HQ\\DEV,DC=corp`;
+		const ad = attributes({ sAMAccountName: 'RD', distinguishedName: dn });
+		expect(groupRef({ id: '1', name: 'x', attributes: ad }).ou).toBe('corp/HQ\\DEV');
+	});
+
 	it.each([
 		['harbor', '/harbor', 'Keycloak'],
 		['ops', '/teams/north/ops', 'Keycloak/teams/north'],
