@@ -423,6 +423,7 @@
 	"running": "執行中",
 	"ready": "就緒",
 	"no_data_display": "尚無資料可顯示",
+	"cluster_admin_access_unknown": "暫時無法確認您是不是這個叢集的管理員，叢集管理的頁面先從選單隱藏。請重新整理頁面再試一次。",
 	"cluster_metrics_access_unknown": "暫時無法確認叢集指標權限，叢集與儲存儀表板先從選單隱藏。請重新整理頁面再試一次。",
 	"cluster_metrics_required": "叢集與儲存儀表板需要叢集指標權限，請洽管理員。",
 	"workspace_namespace_unknown": "找不到這個工作區的命名空間，沒有可以顯示的指標。請重新整理頁面，或請管理員檢查工作區設定。",

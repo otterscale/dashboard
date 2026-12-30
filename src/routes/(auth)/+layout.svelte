@@ -18,12 +18,11 @@
 	import UserStarIcon from '@lucide/svelte/icons/user-star';
 	import { type Link, LinkService } from '@otterscale/api/link/v1';
 	import { ResourceService } from '@otterscale/api/resource/v1';
-	import type { TenantOtterscaleIoV1Alpha1Workspace } from '@otterscale/types';
 	import { getContext, onMount, type Snippet } from 'svelte';
 	import { toast } from 'svelte-sonner';
 
 	import * as env from '$app/env/public';
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto, invalidate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import {
@@ -47,6 +46,7 @@
 	import { m } from '$lib/messages';
 	import { breadcrumbs } from '$lib/stores';
 	import { pulse } from '$lib/stores/pulse.svelte';
+	import { refreshAccess, USER_ACCESS } from '$lib/user-access';
 	import {
 		type ClusterFeatures,
 		getAdditionalItems,
@@ -58,6 +58,7 @@
 		WorkspaceReleaseLabelSelector
 	} from '$lib/utils/helm-release';
 	import { hasRookCephCRD } from '$lib/utils/rook-ceph';
+	import { type Workspace, workspacesOf } from '$lib/workspace-access';
 
 	import type { LayoutData } from './$types';
 
@@ -71,13 +72,28 @@
 
 	const current = $derived($breadcrumbs.at(-1));
 
+	// Ask again once a newer token is due, but only when the user does something: a
+	// timer would refresh the token of an unattended tab and so keep its login from
+	// ever going idle. refreshAccess() asks, not a server load: when a request of
+	// invalidate() fails, SvelteKit reloads the whole page.
+	async function refreshUser() {
+		const access = await refreshAccess(
+			data.loadedAccess,
+			page.params.cluster,
+			page.data.loadedWorkspace
+		);
+		if (access !== data.access) await invalidate(USER_ACCESS, true);
+	}
+	afterNavigate(refreshUser);
+
 	const transport: Transport = getContext('transport');
 	const linkClient = createClient(LinkService, transport);
 	const resourceClient = createClient(ResourceService, transport);
 
 	let activeCluster = $state(page.params.cluster ?? '');
 	let links = $state<Link[]>([]);
-	let workspaces = $state<TenantOtterscaleIoV1Alpha1Workspace[]>([]);
+	let clusterWorkspaces = $state.raw<Workspace[]>([]);
+	const workspaces = $derived(workspacesOf(clusterWorkspaces, data.user));
 
 	let sidebarOpen = $state(true);
 	let importOpen = $state(false);
@@ -95,22 +111,18 @@
 		}
 	}
 
-	async function fetchWorkspaces(
-		cluster: string,
-		signal?: AbortSignal
-	): Promise<TenantOtterscaleIoV1Alpha1Workspace[]> {
+	async function fetchWorkspaces(cluster: string, signal?: AbortSignal): Promise<Workspace[]> {
 		try {
 			const response = await resourceClient.list(
 				{
 					cluster: cluster,
 					group: 'tenant.otterscale.io',
 					version: 'v1alpha1',
-					resource: 'workspaces',
-					labelSelector: 'user.otterscale.io/' + data.user.sub
+					resource: 'workspaces'
 				},
 				{ signal }
 			);
-			return response.items.map((item) => item.object as TenantOtterscaleIoV1Alpha1Workspace);
+			return response.items.map((item) => item.object as Workspace);
 		} catch (error) {
 			if (signal?.aborted) throw error;
 			console.error('Failed to fetch workspaces:', error);
@@ -120,7 +132,7 @@
 
 	async function onClusterChange(cluster: string) {
 		const newWorkspaces = await fetchWorkspaces(cluster);
-		const workspace = newWorkspaces[0]?.metadata?.name;
+		const workspace = workspacesOf(newWorkspaces, data.user)[0]?.metadata?.name;
 
 		if (workspace) {
 			await goto(
@@ -130,7 +142,7 @@
 			await goto(resolve('/(auth)/[cluster]/console', { cluster }));
 		}
 
-		workspaces = newWorkspaces;
+		clusterWorkspaces = newWorkspaces;
 		toast.success(m.switch_cluster({ name: cluster }));
 	}
 
@@ -138,7 +150,7 @@
 	onMount(async () => {
 		links = await fetchClusters();
 		if (activeCluster) {
-			workspaces = await fetchWorkspaces(activeCluster);
+			clusterWorkspaces = await fetchWorkspaces(activeCluster);
 		}
 		isMounted = true;
 	});
@@ -150,7 +162,7 @@
 		const abortController = new AbortController();
 		fetchWorkspaces(activeCluster, abortController.signal)
 			.then((resources) => {
-				if (!abortController.signal.aborted) workspaces = resources;
+				if (!abortController.signal.aborted) clusterWorkspaces = resources;
 			})
 			.catch((err) => {
 				if (!abortController.signal.aborted) console.error(err);
@@ -731,6 +743,8 @@
 	});
 </script>
 
+<svelte:window onfocus={refreshUser} />
+
 <svelte:head>
 	<title>{current ? `${current.title} - ${m.site_title()}` : m.site_title()}</title>
 </svelte:head>
@@ -865,6 +879,12 @@
 			</div>
 		</header>
 		<main class="flex min-w-0 flex-1 flex-col overflow-auto px-2 md:px-4 lg:px-8">
+			{#if data.clusterAdmin === 'unknown'}
+				<Alert.Root class="mt-4">
+					<TriangleAlertIcon />
+					<Alert.Description>{m.cluster_admin_access_unknown()}</Alert.Description>
+				</Alert.Root>
+			{/if}
 			{#if data.clusterMetricsAccess === 'unknown'}
 				<Alert.Root class="mt-4">
 					<TriangleAlertIcon />

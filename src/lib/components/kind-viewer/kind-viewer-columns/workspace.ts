@@ -1,6 +1,5 @@
 import { type JsonObject, type JsonValue } from '@bufbuild/protobuf';
 import type { APIResource } from '@otterscale/api/resource/v1';
-import type { TenantOtterscaleIoV1Alpha1Workspace } from '@otterscale/types';
 import type { Column, ColumnDef } from '@tanstack/table-core';
 import { type Row } from '@tanstack/table-core';
 
@@ -13,6 +12,7 @@ import type { LinkMetadata } from '$lib/components/dynamic-table/dynamic-table-c
 import type { QuantityMetadata } from '$lib/components/dynamic-table/dynamic-table-cells/quantity-cell.svelte';
 import { type DataSchemaType, type UISchemaType } from '$lib/components/dynamic-table/utils';
 import { renderComponent } from '$lib/components/ui/data-table';
+import type { Workspace } from '$lib/workspace-access';
 
 import { buildResourceDetailUrl } from '../utils';
 
@@ -21,6 +21,7 @@ type WorkspaceAttribute =
 	| 'Namespace'
 	| 'Admin'
 	| 'Members'
+	| 'Groups'
 	| 'CPU Request'
 	| 'Memory Request'
 	| 'CPU Limit'
@@ -35,6 +36,7 @@ function getWorkspaceDataSchemas(): Record<WorkspaceAttribute, DataSchemaType> {
 		Namespace: 'text',
 		Admin: 'text',
 		Members: 'number',
+		Groups: 'number',
 		'CPU Request': 'quantity',
 		'Memory Request': 'quantity',
 		'CPU Limit': 'quantity',
@@ -45,14 +47,13 @@ function getWorkspaceDataSchemas(): Record<WorkspaceAttribute, DataSchemaType> {
 	};
 }
 
-function getWorkspaceData(
-	object: TenantOtterscaleIoV1Alpha1Workspace
-): Record<WorkspaceAttribute, JsonValue> {
+function getWorkspaceData(object: Workspace): Record<WorkspaceAttribute, JsonValue> {
 	return {
 		Name: object?.metadata?.name ?? null,
 		Namespace: object?.spec?.namespace ?? null,
 		Admin: object?.spec?.members.find((member) => member.role === 'admin')?.name ?? null,
 		Members: (object?.spec?.members ?? []).length,
+		Groups: (object?.spec?.groups ?? []).length,
 		'CPU Request': object?.spec?.resourceQuota?.hard?.['requests.cpu'] ?? null,
 		'Memory Request': object?.spec?.resourceQuota?.hard?.['requests.memory'] ?? null,
 		'CPU Limit': object?.spec?.resourceQuota?.hard?.['limits.cpu'] ?? null,
@@ -69,6 +70,7 @@ function getWorkspaceUISchemas(): Record<WorkspaceAttribute, UISchemaType> {
 		Namespace: 'text',
 		Admin: 'text',
 		Members: 'array-of-object',
+		Groups: 'array-of-object',
 		'CPU Request': 'quantity',
 		'Memory Request': 'quantity',
 		'CPU Limit': 'quantity',
@@ -174,7 +176,7 @@ function getWorkspaceColumnDefinitions(
 					column: column,
 					uiSchemas: uiSchemas,
 					metadata: {
-						items: (row.original.raw as TenantOtterscaleIoV1Alpha1Workspace).spec?.members?.map(
+						items: (row.original.raw as Workspace).spec?.members?.map(
 							(member) =>
 								({
 									title: member?.name,
@@ -185,6 +187,37 @@ function getWorkspaceColumnDefinitions(
 					} satisfies ArrayOfObjectMetadata
 				}),
 			accessorKey: 'Members'
+		},
+		{
+			id: 'Groups',
+			header: ({ column }: { column: Column<Record<WorkspaceAttribute, JsonValue>> }) =>
+				renderComponent(DynamicTableHeader, {
+					column: column,
+					dataSchemas: dataSchemas
+				}),
+			cell: ({
+				column,
+				row
+			}: {
+				column: Column<Record<WorkspaceAttribute, JsonValue>>;
+				row: Row<Record<WorkspaceAttribute, JsonValue>>;
+			}) =>
+				renderComponent(DynamicTableCell, {
+					row: row,
+					column: column,
+					uiSchemas: uiSchemas,
+					metadata: {
+						items: ((row.original.raw as Workspace).spec?.groups ?? []).map(
+							(group) =>
+								({
+									title: group.name || group.subject,
+									description: group.subject,
+									actions: group.role
+								}) as ArrayOfObjectItemType
+						)
+					} satisfies ArrayOfObjectMetadata
+				}),
+			accessorKey: 'Groups'
 		},
 		{
 			id: 'CPU Request',

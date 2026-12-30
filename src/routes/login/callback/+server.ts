@@ -25,11 +25,6 @@ interface KeycloakIdTokenClaims {
 	picture?: string;
 	preferred_username?: string;
 	locale?: string;
-	resource_access?: {
-		[key: string]: {
-			roles?: string[];
-		};
-	};
 	[key: string]: unknown;
 }
 
@@ -149,8 +144,7 @@ export async function GET(event: RequestEvent): Promise<Response> {
 		username: claims.preferred_username ?? '',
 		name: claims.name ?? '',
 		email: claims.email ?? '',
-		picture: claims.picture ?? '',
-		roles: claims.resource_access?.[env.KEYCLOAK_CLIENT_ID ?? '']?.roles ?? []
+		picture: claims.picture ?? ''
 	};
 	const tokenSet = {
 		idToken: tokens.idToken(),

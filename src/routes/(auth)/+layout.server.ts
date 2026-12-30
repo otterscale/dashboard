@@ -1,8 +1,7 @@
 import { redirect } from '@sveltejs/kit';
 
 import * as env from '$app/env/private';
-import type { ClusterMetricsAccess } from '$lib/cluster-metrics-access';
-import { checkClusterMetricsAccess } from '$lib/server/metrics-access';
+import { userAccess } from '$lib/server/user-access';
 
 import type { LayoutServerLoad } from './$types';
 
@@ -19,66 +18,13 @@ import type { LayoutServerLoad } from './$types';
 const agentValuesInsecureTLS = Boolean(env.NODE_EXTRA_CA_CERTS);
 
 export const load: LayoutServerLoad = async ({ locals, params, fetch }) => {
-	const user = locals.session?.user;
-	if (!user) {
+	const session = locals.session;
+	if (!session) {
 		throw redirect(307, '/');
 	}
 
-	let isClusterAdmin = false;
-	let clusterMetricsAccess: ClusterMetricsAccess = 'denied';
-	if (params.cluster && user.sub) {
-		[isClusterAdmin, clusterMetricsAccess] = await Promise.all([
-			verifyClusterAdminStatus(fetch, params.cluster, user.sub).catch((error) => {
-				console.error('Failed to verify admin status:', error);
-				return false;
-			}),
-			checkClusterMetricsAccess(fetch, params.cluster)
-		]);
-	}
-
 	return {
-		user,
-		isClusterAdmin,
-		clusterMetricsAccess,
-		// What pages draw from: only a yes counts, so unknown draws the regular view.
-		canViewClusterMetrics: clusterMetricsAccess === 'allowed',
+		...(await userAccess(fetch, session, params.cluster)),
 		agentValuesInsecureTLS
 	};
 };
-
-async function verifyClusterAdminStatus(
-	svelteFetch: typeof fetch,
-	cluster: string,
-	sub: string
-): Promise<boolean> {
-	const manifestBase64 = btoa(
-		JSON.stringify({
-			apiVersion: 'authorization.k8s.io/v1',
-			kind: 'SubjectAccessReview',
-			spec: {
-				resourceAttributes: { verb: '*', group: '*', resource: '*' },
-				user: sub
-			}
-		})
-	);
-	const response = await svelteFetch('/otterscale.resource.v1.ResourceService/Create', {
-		method: 'POST',
-		headers: {
-			'x-proxy-target': 'api',
-			'Content-Type': 'application/json'
-		},
-		body: JSON.stringify({
-			cluster,
-			namespace: '',
-			group: 'authorization.k8s.io',
-			version: 'v1',
-			resource: 'subjectaccessreviews',
-			manifest: manifestBase64
-		})
-	});
-
-	if (!response.ok) return false;
-
-	const data = (await response.json()) as { object?: { status?: { allowed?: boolean } } };
-	return data.object?.status?.allowed ?? false;
-}

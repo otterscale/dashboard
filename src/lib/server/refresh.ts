@@ -23,7 +23,10 @@ export type RefreshOutcome =
 	| { kind: 'invalid' } // refresh token rejected — caller should treat as logout
 	| { kind: 'transient' }; // network/5xx — keep existing session, retry later
 
-const isNearExpiry = (expiresAt: Date): boolean => Date.now() >= expiresAt.getTime() - BUFFER_MS;
+export const refreshDueAt = (accessTokenExpiresAt: Date): number =>
+	accessTokenExpiresAt.getTime() - BUFFER_MS;
+
+const isNearExpiry = (expiresAt: Date): boolean => Date.now() >= refreshDueAt(expiresAt);
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 

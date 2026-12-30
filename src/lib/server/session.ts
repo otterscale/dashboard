@@ -37,7 +37,7 @@ export function generateSessionToken(): string {
 
 export async function createSession(
 	token: string,
-	user: User,
+	user: SessionUser,
 	tokenSet: TokenSet
 ): Promise<Session> {
 	const sessionId = encodeHexLowerCase(sha256(new TextEncoder().encode(token)));
@@ -161,18 +161,22 @@ function cookieName(): string {
 // Types
 export type Session = {
 	id: string;
-	user: User;
+	user: SessionUser;
 	tokenSet: TokenSet;
 	expiresAt: Date;
 };
 
-export type User = {
+export type SessionUser = {
 	sub: string;
 	username: string;
 	name: string;
 	email: string;
 	picture: string;
+};
+
+export type User = SessionUser & {
 	roles: string[];
+	groups: string[];
 };
 
 export type TokenSet = {

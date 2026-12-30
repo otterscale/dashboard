@@ -13,7 +13,6 @@
 	import { getContext } from 'svelte';
 	import Monaco from 'svelte-monaco';
 	import { toast } from 'svelte-sonner';
-	import { stringify } from 'yaml';
 
 	import Form from '$lib/components/dynamic-form/form.svelte';
 	import RoleComboboxWidget from '$lib/components/dynamic-form/widgets/role-combobox.svelte';
@@ -27,7 +26,15 @@
 	import * as Item from '$lib/components/ui/item';
 	import { Progress } from '$lib/components/ui/progress/index.js';
 	import * as Tabs from '$lib/components/ui/tabs/index.js';
+	import {
+		setGroups,
+		supportsGroups,
+		type Workspace,
+		workspaceSteps,
+		workspaceYaml
+	} from '$lib/workspace-access';
 
+	import WorkspaceGroups from '../utils/workspace-groups.svelte';
 	import type { Member } from './create.svelte';
 
 	let {
@@ -61,9 +68,8 @@
 	const transport: Transport = getContext('transport');
 	const resourceClient = createClient(ResourceService, transport);
 
-	const formCount = 3;
-	const steps = Array.from({ length: formCount + 1 }, (_, index) => String(index + 1));
-	const [firstStep] = steps;
+	const steps = $derived(workspaceSteps(jsonSchema));
+	const firstStep = 'members';
 
 	let values = $state(getInitialValues());
 	let resourceLimitation = $state(getInitialResourceLimitation());
@@ -74,7 +80,7 @@
 	let value = $derived.by(() => {
 		const filtered = lodash.cloneDeep(values) as typeof values & { status?: unknown };
 		delete filtered.status;
-		return stringify(filtered);
+		return workspaceYaml(filtered);
 	});
 	const currentIndex = $derived(steps.indexOf(currentStep));
 
@@ -171,7 +177,7 @@
 			</Item.Content>
 		</Item.Root>
 		<Tabs.Root value={currentStep}>
-			<Tabs.Content value={steps[0]}>
+			<Tabs.Content value="members">
 				<Form
 					bind:reference={membersFormReference}
 					schema={{
@@ -292,7 +298,21 @@
 				</Form>
 			</Tabs.Content>
 
-			<Tabs.Content value={steps[1]}>
+			{#if supportsGroups(jsonSchema)}
+				<Tabs.Content value="groups">
+					<WorkspaceGroups
+						schema={jsonSchema}
+						groups={(object as Workspace | undefined)?.spec?.groups ?? []}
+						onprevious={handlePrevious}
+						onsubmit={(groups) => {
+							setGroups(values, groups);
+							handleNext();
+						}}
+					/>
+				</Tabs.Content>
+			{/if}
+
+			<Tabs.Content value="network-isolation">
 				<Form
 					schema={{
 						...lodash.omit(
@@ -358,7 +378,7 @@
 				</Form>
 			</Tabs.Content>
 
-			<Tabs.Content value={steps[2]}>
+			<Tabs.Content value="resource-quota">
 				{@const editable = role === 'Cluster Admin'}
 				<Form
 					schema={{
@@ -516,7 +536,7 @@
 				</Form>
 			</Tabs.Content>
 
-			<Tabs.Content value={steps[formCount]} class="min-h-[77vh]">
+			<Tabs.Content value="review" class="min-h-[77vh]">
 				<div class="flex h-full flex-col gap-3">
 					<Monaco
 						options={{
