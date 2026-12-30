@@ -1,5 +1,4 @@
 import type { GroupRef, GroupSearch } from '$lib/groups';
-import { m } from '$lib/messages';
 
 export async function searchGroups(text: string, signal: AbortSignal): Promise<GroupSearch> {
 	const response = await fetch(`/rest/groups?search=${encodeURIComponent(text)}`, { signal });
@@ -24,7 +23,7 @@ export async function findGroup(id: string): Promise<GroupRef | null | undefined
 }
 
 async function reasonOf(response: Response): Promise<string> {
-	if (response.status === 401) return m.groups_signed_out();
+	if (response.status === 401) return 'You are signed out. Sign in again.';
 	const answer = await response.json().catch(() => null);
 	return answer?.message ?? `${response.status} ${response.statusText}`.trim();
 }
@@ -53,6 +52,6 @@ export function remember(
 }
 
 export function groupProblem(group: GroupRef | null | undefined): string | undefined {
-	if (group === null) return m.group_gone();
-	return group?.missing && m.group_mismatch();
+	if (group === null) return 'This group no longer exists.';
+	return group?.missing && 'Does not match the directory. Members may have no access.';
 }

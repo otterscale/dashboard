@@ -33,7 +33,6 @@
 	import * as Empty from '$lib/components/ui/empty/index.js';
 	import * as Item from '$lib/components/ui/item';
 	import * as Popover from '$lib/components/ui/popover/index.js';
-	import { m } from '$lib/messages';
 	import { cn } from '$lib/utils.js';
 
 	import { groupProblem, noneFound, offered, searchGroups } from './group-combobox';
@@ -71,7 +70,7 @@
 				found = await searchGroups(searchTerm, signal);
 			} catch (error) {
 				if (signal.aborted) return;
-				failure = m.groups_load_failed({ reason: (error as Error).message });
+				failure = `Couldn't load the groups. ${(error as Error).message}`;
 			}
 		}, delay);
 	}
@@ -116,7 +115,7 @@
 				)}
 			>
 				<span class="min-w-0 flex-1 truncate text-left">
-					{value ?? m.workspace_group()}
+					{value ?? 'Group'}
 				</span>
 				<ChevronsUpDown class="ml-2 size-4 shrink-0 opacity-50" />
 			</Button>
@@ -125,7 +124,7 @@
 	<Popover.Content class="w-(--bits-popover-anchor-width) min-w-xs p-0">
 		<Command.Root shouldFilter={false}>
 			<Command.Input
-				placeholder={m.groups_search()}
+				placeholder="Search by name or OU..."
 				bind:value={searchTerm}
 				oninput={() => search(300)}
 			/>
@@ -133,14 +132,14 @@
 				{#if failure}
 					<p class="p-4 text-sm text-destructive">{failure}</p>
 				{:else if !found}
-					<Command.Loading class="p-4 text-sm">{m.import_cluster_searching()}</Command.Loading>
+					<Command.Loading class="p-4 text-sm">Searching...</Command.Loading>
 				{:else if noneFound(choices, found.more)}
 					<Empty.Root>
 						<Empty.Header>
 							<Empty.Media>
 								<SearchXIcon />
 							</Empty.Media>
-							<Empty.Description>{m.groups_none_found()}</Empty.Description>
+							<Empty.Description>No groups found that can be added.</Empty.Description>
 						</Empty.Header>
 					</Empty.Root>
 				{:else}
@@ -170,7 +169,9 @@
 						{/each}
 					</Command.Group>
 					{#if found.more}
-						<p class="px-4 py-2 text-xs text-muted-foreground">{m.groups_more()}</p>
+						<p class="px-4 py-2 text-xs text-muted-foreground">
+							There are more matches. Type more to narrow them down.
+						</p>
 					{/if}
 				{/if}
 			</Command.List>

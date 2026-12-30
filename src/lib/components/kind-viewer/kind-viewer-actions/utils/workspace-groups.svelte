@@ -15,7 +15,6 @@
 	import RoleComboboxWidget from '$lib/components/dynamic-form/widgets/role-combobox.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import type { GroupRef } from '$lib/groups';
-	import { m } from '$lib/messages';
 	import { nameGroup, takenGroups, type WorkspaceGroup } from '$lib/workspace-access';
 
 	let {
@@ -57,21 +56,22 @@
 	bind:reference={form}
 	schema={{
 		...lodash.omit(groupsSchema, 'items'),
-		title: m.workspace_groups_title(),
-		description: m.workspace_groups_description(),
+		title: 'Groups',
+		description:
+			'Give a role to everyone in a group. Groups and their members are managed in AD or Keycloak. Someone with several roles gets the highest one.',
 		items: {
 			...lodash.omit(itemSchema, 'properties', 'description'),
 			properties: {
 				subject: {
 					...subjectSchema,
-					title: m.workspace_group_identifier(),
-					description: m.workspace_group_identifier_description()
+					title: 'Identifier',
+					description: 'ID of the group in Keycloak.'
 				},
-				role: { ...roleSchema, title: m.role() },
+				role: { ...roleSchema, title: 'Role' },
 				name: {
 					...nameSchema,
-					title: m.workspace_group_name(),
-					description: m.workspace_group_name_description(),
+					title: 'Name',
+					description: 'Name of the group in AD or Keycloak. Only for display.',
 					readOnly: true
 				}
 			}
@@ -79,10 +79,10 @@
 	} as Schema}
 	uiSchema={{
 		'ui:options': {
-			itemTitle: () => m.workspace_group(),
+			itemTitle: () => 'Group',
 			translations: {
-				submit: m.next(),
-				'add-array-item': m.workspace_add_group()
+				submit: 'Next',
+				'add-array-item': 'Add Group'
 			}
 		},
 		items: {
@@ -102,7 +102,7 @@
 						}
 					},
 					shadcn4Text: {
-						placeholder: m.workspace_group_name_placeholder()
+						placeholder: 'Derived by Identifier'
 					}
 				}
 			},
@@ -134,7 +134,7 @@
 >
 	{#snippet actions()}
 		<div class="flex w-full items-center justify-between gap-3">
-			<Button onclick={onprevious}>{m.previous()}</Button>
+			<Button onclick={onprevious}>Previous</Button>
 			<SubmitButton />
 		</div>
 	{/snippet}

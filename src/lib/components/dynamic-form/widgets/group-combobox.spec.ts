@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { GroupRef } from '$lib/groups';
-import { m } from '$lib/messages';
 import { nameGroup } from '$lib/workspace-access';
 
 import {
@@ -31,7 +30,11 @@ const failures: [string, () => Response, string][] = [
 		() => new Response('<h1>', { status: 504, statusText: 'Timeout' }),
 		'504 Timeout'
 	],
-	['the login', () => Response.json({ message: 'no' }, { status: 401 }), m.groups_signed_out()],
+	[
+		'the login',
+		() => Response.json({ message: 'no' }, { status: 401 }),
+		'You are signed out. Sign in again.'
+	],
 	[
 		'the network',
 		() => {
@@ -85,7 +88,7 @@ describe('a group that a workspace has', () => {
 		server.mockResolvedValue(Response.json({ message: 'Group not found' }, { status: 404 }));
 		const group = await findGroup(GROUP);
 		expect(group).toBeNull();
-		expect(groupProblem(group)).toBe(m.group_gone());
+		expect(groupProblem(group)).toBe('This group no longer exists.');
 		expect(nameGroup(stored, group)).toBeNull();
 	});
 
@@ -105,7 +108,9 @@ describe('a group that a workspace has', () => {
 	it('is marked when it does not match the directory', () => {
 		const group = { id: GROUP, name: 'ml-squad' };
 		expect(groupProblem(group)).toBeUndefined();
-		expect(groupProblem({ ...group, missing: true })).toBe(m.group_mismatch());
+		expect(groupProblem({ ...group, missing: true })).toBe(
+			'Does not match the directory. Members may have no access.'
+		);
 	});
 
 	it('stays marked after a later lookup that failed, not after one that found it', () => {
@@ -116,11 +121,11 @@ describe('a group that a workspace has', () => {
 
 		remember(known, GROUP, { id: GROUP, name: 'ml-squad', missing: true });
 		remember(known, GROUP, undefined);
-		expect(problem()).toBe(m.group_mismatch());
+		expect(problem()).toBe('Does not match the directory. Members may have no access.');
 
 		remember(known, GROUP, null);
 		remember(known, GROUP, undefined);
-		expect(problem()).toBe(m.group_gone());
+		expect(problem()).toBe('This group no longer exists.');
 
 		remember(known, GROUP, { id: GROUP, name: 'ml-squad' });
 		expect(problem()).toBeUndefined();
