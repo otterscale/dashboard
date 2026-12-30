@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { GroupRef } from '$lib/groups';
+import { overwriteGetLocale } from '$lib/paraglide/runtime';
 import { nameGroup } from '$lib/workspace-access';
 
 import {
@@ -16,6 +17,8 @@ const GROUP = '15c38de9-b223-4e78-9612-5865f6060e2f';
 const server = vi.fn<typeof fetch>();
 const { signal } = new AbortController();
 
+// The form is in English in every language.
+beforeEach(() => overwriteGetLocale(() => 'zh-hant'));
 beforeEach(() => void vi.stubGlobal('fetch', server));
 afterEach(() => {
 	server.mockReset();

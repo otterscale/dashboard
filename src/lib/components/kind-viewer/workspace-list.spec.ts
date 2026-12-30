@@ -20,25 +20,31 @@ const workspace = (groups?: object[]) =>
 		}
 	}) as unknown as Workspace;
 
-function groupItems(object: Workspace) {
-	const column = getWorkspaceColumnDefinitions(
+const columns = () =>
+	getWorkspaceColumnDefinitions(
 		{} as APIResource,
 		getWorkspaceUISchemas(),
 		getWorkspaceDataSchemas()
-	).find(({ id }) => id === 'Groups');
-	const cell = column?.cell as (context: object) => { props: { metadata: { items: object[] } } };
+	);
+const groupsColumn = () => columns().find(({ id }) => id === 'Groups');
+
+function groupItems(object: Workspace) {
+	const cell = groupsColumn()?.cell as (context: object) => {
+		props: { metadata: { items: object[] } };
+	};
 	return cell({ column: { id: 'Groups' }, row: { original: getWorkspaceData(object) } }).props
 		.metadata.items;
 }
 
 describe('the Groups column of the workspace list', () => {
 	it('comes right after Members', () => {
-		const ids = getWorkspaceColumnDefinitions(
-			{} as APIResource,
-			getWorkspaceUISchemas(),
-			getWorkspaceDataSchemas()
-		).map(({ id }) => id);
+		const ids = columns().map(({ id }) => id);
 		expect(ids[ids.indexOf('Members') + 1]).toBe('Groups');
+	});
+
+	it('sorts by the number of groups and opens the list of them', () => {
+		expect(groupsColumn()).toMatchObject({ accessorKey: 'Groups' });
+		expect(getWorkspaceUISchemas().Groups).toBe('array-of-object');
 	});
 
 	it('counts the groups and lists each with its role', () => {
